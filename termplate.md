@@ -179,6 +179,33 @@ legend:
 - **Vahvistus:** `confirm` ajaa `then`-toiminnon. Widget-tilassa (`termplate panel ui.termplate BOARD`) vahvistus tulostaa `RIVI SARAKE` eikä aja `then`-toimintoa. Koprosessitilassa se lähettää tapahtuman `select PANEELI RIVI SARAKE`, ja komennon ajaminen jää skriptille kuten valikoissa.
 - **Lataustarkistukset:** kursorin muuttujat ovat olemassa ja `number`-tyyppiä, `then` vaatii kursorin, rivien solumäärät täsmäävät, ja ruudukossa on ainakin yksi solu.
 
+#### 5.2 Piirtoalusta
+
+Piirtoalusta on paneelin kenttä, jossa jokainen merkki on yksi solu. Arvo voi olla kenttää isompi, ja kenttä on näkymä sen päälle. Se on tehty karttaeditoreille ja peleille: RLML:n kartta-alue ja Kartografin terminaaliversio käyttävät samaa näkymää.
+
+````
+panel EDITOR
+```
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+```
+
+legend:
+- m canvas $MAP ansi cursor ROW COL brush BRUSH then PAINT
+````
+
+- **Muoto:** `- MERKKI canvas LAUSEKE [ansi] [cursor RIVI SARAKE] [brush KOKO] [then TOIMINTO]`. Kentän merkkien on muodostettava yksi suorakulmio.
+- **Sisältö:** arvon rivi on solurivi, ja rivin merkki (näyttösarake) on solu. Lyhyt rivi täytetään tyhjällä, ja `ansi` piirtää värit kuten `value`-kentässä (luku 5). Arvon leveys on pisimmän rivin leveys.
+- **Vieritys:** kun arvo on kenttää isompi, kenttä näyttää siitä kursorin ympäristön. Näkymä siirtyy vasta, kun kursori tulisi kahden solun päähän reunasta (marginaali), ja se pysähtyy arvon reunaan. Ilman kursoria näkymä on arvon vasen yläkulma, ja rulla vierittää sitä.
+- **Kursori** toimii kuten ruudukossa (luku 5.1): `number`-muuttujat ykkösestä alkaen, fokus ja korostus. Liike ei pysähdy kentän reunaan, vaan arvon reunaan.
+- **Sivellin:** `brush KOKO` nimeää `number`-muuttujan (1–5). Sivellin on kursorin ympärillä oleva neliö, jonka sivu on 2 · KOKO − 1 solua, ja se korostetaan kursorin solujen tavoin.
+- **Piirto:** `paint`-toiminto ja hiiren veto ajavat `then`-toiminnon jokaiselle siveltimen alle tulevalle solulle kursorin muuttujat asetettuina. Veto kulkee solusta soluun suoraa linjaa, joten nopea veto ei jätä aukkoja. Yksi veto on yksi tapahtumaryhmä: isäntä voi kumota sen kerralla.
+- **Näppäimet:** konteksti `CANVAS` on voimassa, kun piirtoalustalla on fokus. Oletuksena kursoritoiminnot kuten `GRID`-kontekstissa ja lisäksi vinosuunnat `cursor.northwest` `y`, `cursor.northeast` `u`, `cursor.southwest` `b` ja `cursor.southeast` `n`, `paint` `space`, `confirm` `enter` ja `back` `esc`.
+- **Widget- ja koprosessitila:** widget-tilassa vahvistus tulostaa `RIVI SARAKE`. Koprosessitilassa piirto lähettää tapahtuman `paint PANEELI RIVI SARAKE` ja vahvistus `select PANEELI RIVI SARAKE` (luku 14.3).
+- **Rust-isäntä:** isäntä voi antaa solut suoraan rajapinnan kautta merkkijonon sijaan (luku 16).
+- **Lataustarkistukset:** kursorin ja siveltimen muuttujat ovat olemassa ja `number`-tyyppiä, `then` ja `brush` vaativat kursorin, ja paneelissa on enintään yksi kursorillinen ruudukko tai piirtoalusta.
+
 ### 6. Komennot ja toiminnot
 
 RLML:ssä iso nimi on komento ja pieni moottorin toiminto. Termplatessa komento on `command`-lohko.
@@ -252,6 +279,7 @@ menu MAIN_MENU
 menu SETTINGS context POPUP
 - VERBOSE toggle VERBOSE
 - LEVEL adjust LEVEL 1..9
+- WET adjust WET 0..100 step 5 then REGEN
 - BACK back
 
 menu FAILED context POPUP final
@@ -261,6 +289,7 @@ menu FAILED context POPUP final
 
 - Kohta ilman toimintoa ajaa samannimisen komennon tai sisäisen toiminnon.
 - `hide when`, `disabled when`, `adjust`, pinoutuminen, `size` ja `context` kuten RLML:ssä.
+- **Säätö:** `adjust MUUTTUJA a..b [step N] [then TOIMINTO]`. `step` on askel (oletus 1), ja arvo pysyy välillä. `then` ajetaan jokaisen muutoksen jälkeen, esimerkiksi generaattori säätimen kääntyessä. Pidetty näppäin toistaa askelta, ja `then` ajetaan vasta, kun edellinen ajo on valmis, jolloin välissä jääneet arvot ohitetaan.
 - `final` on valikon määre (ei kohdan): `back` ja `close` eivät sulje valikkoa, ja lataus tarkistaa, että valikosta pääsee pois jollakin kohdalla.
 - Tekstit: `<VALIKKO>.TITLE`, `<VALIKKO>.TEXT`, `<VALIKKO>.<KOHTA>`. `TEXT` rivittyy sanojen välistä: modaalissa se levittää laatikkoa enintään 50 sarakkeeseen (tai kohtien leveyteen, jos ne ovat leveämpiä), asettelun alueessa alueen leveyteen.
 - Ehdot arvioidaan, kun valikko avautuu, muuttuja muuttuu, komento päättyy tai ajetaan `refresh` (komentoja sisältävät taustalla, luku 15). Tiedostojärjestelmästä riippuvat ehdot (`ok $(test -d …)`) päivittyvät siis `refresh`-toiminnolla tai paneelin päivitysvälillä, eivät ajastimella.
@@ -349,7 +378,7 @@ keys MAIN
 - BACKUP b
 ```
 
-- Kontekstit pinoutuvat; `ALWAYS` on aina voimassa, `MENU` valikoissa ja modaaleissa, `INPUT` syötteissä ja lomakkeissa, `LOG` lokeissa ja `GRID` ruudukoissa (luku 5.1).
+- Kontekstit pinoutuvat; `ALWAYS` on aina voimassa, `MENU` valikoissa ja modaaleissa, `INPUT` syötteissä ja lomakkeissa, `LOG` lokeissa, `GRID` ruudukoissa (luku 5.1) ja `CANVAS` piirtoalustoilla (luku 5.2).
 - Näppäin voi sitoa komennon suoraan (`- BACKUP b`).
 - **Näppäin komennolle:** suoraan sidottu komento saa painetun näppäimen ympäristömuuttujana `KEY` siinä muodossa kuin se kirjoitetaan `keys`-lohkoon (`1`, `enter`, `ctrl+q`, `click`). Näin yksi komento palvelee monta näppäintä: `- PUT 1 2 3 4 5 6 7 8 9`. `KEY` kulkee myös vahvistuksen (`confirm`) läpi, mutta ei komennon ketjuun (`then`, `on_error`) eikä komentoihin, joihin sisäinen toiminto johtaa (esimerkiksi `confirm` → syötteen `then`).
 - **Kursoritoiminnot** nimetään kuten RLML:ssä: `cursor.north`, `cursor.south`, `cursor.west`, `cursor.east`. Lyhyet nimet `up`, `down`, `left`, `right` hyväksytään synonyymeinä, mutta `check` ja tekstien `{^…}` käyttävät RLML-nimiä.
@@ -360,7 +389,8 @@ keys MAIN
 
 Hiiri on lisäsyöte: kaiken voi tehdä myös näppäimistöllä. Sama koskee shell- ja RLML-isäntää.
 
-- Klikkaus valitsee valikon kohdan, listarivin tai ruudukon solun ja siirtää fokuksen alueeseen.
+- Klikkaus valitsee valikon kohdan, listarivin, ruudukon solun tai piirtoalustan solun ja siirtää fokuksen alueeseen.
+- **Veto:** painike pohjassa liikuttaminen on `drag`. Piirtoalustalla veto piirtää (luku 5.2), muualla se ei tee mitään. `drag` sidotaan kuten `click` (`- paint space drag`).
 - Rulla vierittää listaa, lokia ja monirivistä kenttää.
 - Klikkaus `input`-kenttään aloittaa muokkauksen.
 - Hiiritapahtumat (`click`, `wheel`) sidotaan `keys`-lohkossa kuten näppäimet (`- confirm enter click`), joten käyttäjä voi ohittaa ne.
@@ -468,7 +498,7 @@ done
 ```
 
 - Isännältä: `set`, `open`, `close`, `log`, `refresh`, `busy on|off`, `quit`.
-- Isännälle: `select VALIKKO KOHTA`, `select PANEELI RIVI SARAKE` (ruudukko, luku 5.1), `input SYÖTE ARVO`, `submit LOMAKE` (lomakkeen jokaisen kentän `input`-tapahtuman jälkeen), `key TOIMINTO`, `closed VALIKKO`, `emit NIMI`.
+- Isännälle: `select VALIKKO KOHTA`, `select PANEELI RIVI SARAKE` (ruudukko ja piirtoalusta, luvut 5.1 ja 5.2), `paint PANEELI RIVI SARAKE` (piirtoalusta, luku 5.2), `input SYÖTE ARVO`, `submit LOMAKE` (lomakkeen jokaisen kentän `input`-tapahtuman jälkeen), `key TOIMINTO`, `closed VALIKKO`, `emit NIMI`.
 - Arvo on rivin loppu; rivinvaihdot ja kenoviivat koodataan (`\n`, `\\`).
 - Protokolla on oletuksena rivipohjainen. Valitsin `--json` vaihtaa sen JSON Linesiksi muita kieliä varten.
 
@@ -493,6 +523,7 @@ wait
   - `key NÄPPÄIN…`: näppäimet kuten `keys`-lohkossa (`j`, `enter`, `ctrl+q`).
   - `type TEKSTI`: rivin loppu merkkeinä.
   - `mouse SIDONTA X Y`: `click`, `rclick`, `wheel.up` jne. ruutuun.
+  - `mouse drag X Y X2 Y2`: veto ruudusta toiseen.
   - `wait [AIKA]`: kunnes yksikään komento tai lauseke ei ole käynnissä (oletusraja 30 s; rajan ylitys on virhe).
   - `sleep AIKA`: antaa ajan kulua (`refresh`, virtaava tuloste).
   - `resize LxK`, `screen` ja `send VIESTI` (koprosessitilan viesti isännältä).
@@ -559,6 +590,7 @@ trait Host {
 }
 ```
 
+- **Piirtoalusta** (luku 5.2) on coressa: `termplate_core::canvas::Canvas` pitää näkymän siirtymän, kursorin, siveltimen ja vedon tilan ja muuntaa ruudun koordinaatit soluiksi. Solut tulevat traitista `Cells` (`size()` ja `cell(rivi, sarake) -> (merkki, tyyli)`), joten Rust-isäntä, kuten RLML:n kartta-alue, antaa solut suoraan rakentamatta merkkijonoa. Shell-isännän solut tulevat kentän lausekkeen arvosta.
 - Core jäsentää rakenteen ja jättää lausekkeet raakatekstiksi. Isäntä jäsentää ne latauksessa, joten lausekkeiden virheet ovat latausvirheitä.
 - Samoin `run:`-alilohko (luku 6.1) kulkee coren läpi raakatekstinä kielitunnisteineen ja rivinumeroineen; isäntä valitsee tulkin ja tarkistaa syntaksin.
 
@@ -566,7 +598,7 @@ trait Host {
 
 Ei avoimia kysymyksiä.
 
-Ratkaistut: lomakkeet (luku 8.1), reunat ovat vain tyylissä (luku 11), widget-tiedostot ilman `app`-lohkoa (luku 2), komennon ympäristö ja `$( … )`-lausekkeiden pääsy kaikkiin muuttujiin (luku 6), kursoritoimintojen nimet (luku 9), polun täydennys ja alueiden numerointi (luvut 4 ja 8), erillinen ikkuna taustakomennoille (luku 15.1), yhden tiedoston sovellus (luku 2), upotetut skriptit ja tulkin valinta (luku 6.1), Termplate-tiedosto stdinistä (luku 14.1), säilytettyjen ANSI-värien piirto (luku 12), komennon aikakatkaisu (luku 15), peliohjaimen poisto (luku 9), teemat ohituksina eikä tiedostoina (luvut 11 ja 13), testitila ilman päätettä (luku 14.4), näppäin komennolle `KEY` (luku 9), värit paneelin arvossa (luku 5), ruudukko ja klikattavat solut (luku 5.1), käynnistystoiminto `start` (luku 2).
+Ratkaistut: lomakkeet (luku 8.1), reunat ovat vain tyylissä (luku 11), widget-tiedostot ilman `app`-lohkoa (luku 2), komennon ympäristö ja `$( … )`-lausekkeiden pääsy kaikkiin muuttujiin (luku 6), kursoritoimintojen nimet (luku 9), polun täydennys ja alueiden numerointi (luvut 4 ja 8), erillinen ikkuna taustakomennoille (luku 15.1), yhden tiedoston sovellus (luku 2), upotetut skriptit ja tulkin valinta (luku 6.1), Termplate-tiedosto stdinistä (luku 14.1), säilytettyjen ANSI-värien piirto (luku 12), komennon aikakatkaisu (luku 15), peliohjaimen poisto (luku 9), teemat ohituksina eikä tiedostoina (luvut 11 ja 13), testitila ilman päätettä (luku 14.4), näppäin komennolle `KEY` (luku 9), värit paneelin arvossa (luku 5), ruudukko ja klikattavat solut (luku 5.1), käynnistystoiminto `start` (luku 2), piirtoalusta, veto ja säädön `step` ja `then` (luvut 5.2, 7 ja 9.1).
 
 ### Liite B. Esimerkit
 
@@ -583,7 +615,7 @@ Ratkaistut: lomakkeet (luku 8.1), reunat ovat vain tyylissä (luku 11), widget-t
 | `app` | `game` | vähemmän kenttiä, `start` |
 | `vars` | kartan `vars:`, `game` | tyypitetyt muuttujat |
 | `layout` | D 11.1 | valikko alueeseen |
-| `panel` | D 11.5 | `refresh`, `bar`, `input`, `grid` |
+| `panel` | D 11.5 | `refresh`, `bar`, `input`, `grid`, `canvas` |
 | `menu`, `list` | D 11.2 | `filter`, `multi` |
 | `command` | RogueScriptin `command` | `run`, `run:`, `shell`, `env`, `output`, `window` |
 | `input` | `ask`, luku- ja tekstisyöte | `validate`, lajit |
