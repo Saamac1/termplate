@@ -19,12 +19,18 @@ const MAX_DEPTH: usize = 8;
 
 impl Texts {
     pub fn insert(&mut self, lang: &str, key: &str, text: &str) {
-        self.langs.entry(lang.to_string()).or_default().insert(key.to_string(), text.to_string());
+        self.langs
+            .entry(lang.to_string())
+            .or_default()
+            .insert(key.to_string(), text.to_string());
     }
 
     /// Raw text for `key`, or `None` when no source has it.
     pub fn lookup(&self, key: &str) -> Option<&str> {
-        for lang in [&self.language, &self.fallback_language].into_iter().flatten() {
+        for lang in [&self.language, &self.fallback_language]
+            .into_iter()
+            .flatten()
+        {
             if let Some(t) = self.langs.get(lang).and_then(|m| m.get(key)) {
                 return Some(t);
             }
@@ -96,7 +102,9 @@ impl Texts {
             };
         }
         if let Some(action) = inner.strip_prefix('^') {
-            return ctx.key_for(action).unwrap_or_else(|| format!("{{{inner}}}"));
+            return ctx
+                .key_for(action)
+                .unwrap_or_else(|| format!("{{{inner}}}"));
         }
         ctx.var(inner).unwrap_or_else(|| format!("{{{inner}}}"))
     }
@@ -151,8 +159,13 @@ mod tests {
         t.insert("fi", "MAIN_MENU.BACKUP", "Varmuuskopioi");
         t.insert("en", "MAIN_MENU.BACKUP", "Back up");
         t.insert("en", "MAIN_MENU.QUIT", "Quit");
-        t.insert("fi", "HELP", "Paina {^confirm} jatkaaksesi kohteeseen {TARGET}. {@MAIN_MENU.BACKUP}!");
-        t.defaults.insert("MAIN_MENU.RESTORE".into(), "Palauta".into());
+        t.insert(
+            "fi",
+            "HELP",
+            "Paina {^confirm} jatkaaksesi kohteeseen {TARGET}. {@MAIN_MENU.BACKUP}!",
+        );
+        t.defaults
+            .insert("MAIN_MENU.RESTORE".into(), "Palauta".into());
         t.language = Some("fi".into());
         t.fallback_language = Some("en".into());
         t
@@ -162,16 +175,29 @@ mod tests {
     fn lookup_order() {
         let t = texts();
         assert_eq!(t.get("MAIN_MENU.BACKUP", &NoContext), "Varmuuskopioi");
-        assert_eq!(t.get("MAIN_MENU.QUIT", &NoContext), "Quit", "falls back to default language");
-        assert_eq!(t.get("MAIN_MENU.RESTORE", &NoContext), "Palauta", "inline default");
-        assert_eq!(t.get("MAIN_MENU.NOPE", &NoContext), "MAIN_MENU.NOPE", "missing shows key");
+        assert_eq!(
+            t.get("MAIN_MENU.QUIT", &NoContext),
+            "Quit",
+            "falls back to default language"
+        );
+        assert_eq!(
+            t.get("MAIN_MENU.RESTORE", &NoContext),
+            "Palauta",
+            "inline default"
+        );
+        assert_eq!(
+            t.get("MAIN_MENU.NOPE", &NoContext),
+            "MAIN_MENU.NOPE",
+            "missing shows key"
+        );
         assert_eq!(t.get_opt("MAIN_MENU.NOPE", &NoContext), None);
     }
 
     #[test]
     fn language_beats_inline_default() {
         let mut t = texts();
-        t.defaults.insert("MAIN_MENU.BACKUP".into(), "Inline".into());
+        t.defaults
+            .insert("MAIN_MENU.BACKUP".into(), "Inline".into());
         assert_eq!(t.get("MAIN_MENU.BACKUP", &NoContext), "Varmuuskopioi");
     }
 
@@ -179,13 +205,19 @@ mod tests {
     fn placeholders() {
         let t = texts();
         let ctx = Ctx(HashMap::from([("TARGET", "/mnt")]));
-        assert_eq!(t.get("HELP", &ctx), "Paina Enter jatkaaksesi kohteeseen /mnt. Varmuuskopioi!");
+        assert_eq!(
+            t.get("HELP", &ctx),
+            "Paina Enter jatkaaksesi kohteeseen /mnt. Varmuuskopioi!"
+        );
     }
 
     #[test]
     fn unknown_placeholders_stay_visible() {
         let t = Texts::default();
-        assert_eq!(t.format("{X} {^nope} {@MISSING}", &NoContext, 0), "{X} {^nope} MISSING");
+        assert_eq!(
+            t.format("{X} {^nope} {@MISSING}", &NoContext, 0),
+            "{X} {^nope} MISSING"
+        );
     }
 
     #[test]

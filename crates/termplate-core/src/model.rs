@@ -10,15 +10,17 @@ use std::time::Duration;
 
 use crate::error::{LoadError, LoadErrors};
 use crate::host::{Expr, ExprKind, Host, Window};
-use crate::keys::{action_alias, parse_binding, Binding, Keymap, Mode, BUILTIN_CONTEXTS, KEY_ACTIONS};
-use crate::layout::{analyze, analyze_grid, AreaSize, Dim, Dims, Grid, Rect, SizeCond};
+use crate::keys::{
+    BUILTIN_CONTEXTS, Binding, KEY_ACTIONS, Keymap, Mode, action_alias, parse_binding,
+};
+use crate::layout::{AreaSize, Dim, Dims, Grid, Rect, SizeCond, analyze, analyze_grid};
 use crate::names::{self, is_name, is_name_with_variant};
 use crate::panel;
 use crate::style::{Border, StyleSheet, VARIANTS};
-use crate::syntax::{split_top_level, Param, RawBlock, RawItem};
+use crate::syntax::{Param, RawBlock, RawItem, split_top_level};
 use crate::text::Texts;
 use crate::token::Token;
-use crate::value::{parse_range, Value, VarType};
+use crate::value::{Value, VarType, parse_range};
 
 pub const SUPPORTED_VERSIONS: &[&str] = &["0.1"];
 
@@ -78,17 +80,32 @@ pub enum Action {
     /// Cursor movement and `select` (keys only).
     Nav(String),
     /// `open X`; with `stack` a new layer even when X is already open.
-    Open { target: String, args: Vec<Arg>, stack: bool },
-    Set { var: String, value: Expr },
+    Open {
+        target: String,
+        args: Vec<Arg>,
+        stack: bool,
+    },
+    Set {
+        var: String,
+        value: Expr,
+    },
     Toggle(String),
     /// Shows or hides a layout panel (D 11.3 `toggle PANEL`).
     TogglePanel(String),
-    Adjust { var: String, lo: f64, hi: f64, pool: Option<String> },
+    Adjust {
+        var: String,
+        lo: f64,
+        hi: f64,
+        pool: Option<String>,
+    },
     Emit(String),
     /// `stop COMMAND`: cancels the command when it runs (spec §6).
     Stop(String),
     Command(String),
-    Run { cmdline: String, interactive: bool },
+    Run {
+        cmdline: String,
+        interactive: bool,
+    },
 }
 
 impl Action {
@@ -127,20 +144,41 @@ pub struct LayoutDef {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum FieldKind {
-    Text { key: String, params: Vec<(String, Expr)> },
+    Text {
+        key: String,
+        params: Vec<(String, Expr)>,
+    },
     /// `ansi`: the value's ANSI colors are drawn, otherwise removed.
-    Value { expr: Expr, ansi: bool },
+    Value {
+        expr: Expr,
+        ansi: bool,
+    },
     /// A grid of cells (spec §5.1): every run of the legend character is a
     /// cell, `cells` row by row. The value's lines are the rows, split at
     /// spaces. With `cursor`, the numbers in the two variables (1-based
     /// row and column) are a cursor the keys and the mouse move.
-    Grid { expr: Expr, ansi: bool, cells: Vec<Vec<Rect>>, cursor: Option<(String, String)>, then: Option<Action> },
-    Param { name: String },
-    Bar { value: Expr, max: Expr },
+    Grid {
+        expr: Expr,
+        ansi: bool,
+        cells: Vec<Vec<Rect>>,
+        cursor: Option<(String, String)>,
+        then: Option<Action>,
+    },
+    Param {
+        name: String,
+    },
+    Bar {
+        value: Expr,
+        max: Expr,
+    },
     /// Editable field; `input` names an `input` block (an implicit text
     /// input is created for a bare variable).
-    Input { input: String },
-    Spinner { when: Expr },
+    Input {
+        input: String,
+    },
+    Spinner {
+        when: Expr,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -178,12 +216,22 @@ impl PanelDef {
     }
 
     pub fn is_form(&self) -> bool {
-        self.fields.iter().any(|f| matches!(f.kind, FieldKind::Input { .. }))
+        self.fields
+            .iter()
+            .any(|f| matches!(f.kind, FieldKind::Input { .. }))
     }
 
     /// The panel's grid with a cursor (spec §5.1); such a panel takes focus.
     pub fn cursor_grid(&self) -> Option<&FieldDef> {
-        self.fields.iter().find(|f| matches!(f.kind, FieldKind::Grid { cursor: Some(_), .. }))
+        self.fields.iter().find(|f| {
+            matches!(
+                f.kind,
+                FieldKind::Grid {
+                    cursor: Some(_),
+                    ..
+                }
+            )
+        })
     }
 }
 
@@ -333,7 +381,9 @@ pub fn is_var_name(s: &str) -> bool {
 }
 
 pub fn parse_duration(s: &str) -> Option<Duration> {
-    let (num, unit) = s.find(|c: char| !c.is_ascii_digit() && c != '.').map(|i| s.split_at(i))?;
+    let (num, unit) = s
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .map(|i| s.split_at(i))?;
     let n: f64 = num.parse().ok()?;
     let secs = match unit {
         "ms" => n / 1000.0,
@@ -395,7 +445,9 @@ impl Builder<'_> {
     /// lookup finds the name first and checks its kind afterwards.
     fn resolve(&mut self, item: &RawItem, name: &str, kinds: &[&str]) -> Option<String> {
         let what = kinds.join(" or ");
-        match names::resolve(item.namespace.as_deref(), name, |n| self.defs.contains_key(n)) {
+        match names::resolve(item.namespace.as_deref(), name, |n| {
+            self.defs.contains_key(n)
+        }) {
             Ok(full) => {
                 let kind = self.defs[&full];
                 if kinds.contains(&kind) {
@@ -413,7 +465,10 @@ impl Builder<'_> {
     }
 
     fn try_resolve(&self, item: &RawItem, name: &str, kinds: &[&str]) -> Option<String> {
-        names::resolve(item.namespace.as_deref(), name, |n| self.defs.get(n).is_some_and(|k| kinds.contains(k))).ok()
+        names::resolve(item.namespace.as_deref(), name, |n| {
+            self.defs.get(n).is_some_and(|k| kinds.contains(k))
+        })
+        .ok()
     }
 
     /// A text key reference: the first candidate that has a text, else the
@@ -437,7 +492,11 @@ impl Model {
         Model::build_with(blocks, host, true)
     }
 
-    fn build_with(blocks: Vec<RawBlock>, host: &mut dyn Host, choices: bool) -> Result<Model, LoadErrors> {
+    fn build_with(
+        blocks: Vec<RawBlock>,
+        host: &mut dyn Host,
+        choices: bool,
+    ) -> Result<Model, LoadErrors> {
         let mut bld = Builder {
             host,
             errors: LoadErrors::default(),
@@ -452,21 +511,35 @@ impl Model {
             choices,
         };
         for b in &blocks {
-            let Some(kind) = DEF_KINDS.iter().find(|k| **k == b.kind) else { continue };
-            let ok = if b.kind == "layout" { is_name_with_variant(&b.name) } else { is_name(&b.name) };
+            let Some(kind) = DEF_KINDS.iter().find(|k| **k == b.kind) else {
+                continue;
+            };
+            let ok = if b.kind == "layout" {
+                is_name_with_variant(&b.name)
+            } else {
+                is_name(&b.name)
+            };
             if !ok {
-                bld.err(b.err(format!("invalid name `{}` (UPPER_CASE parts joined with dots)", b.name)));
+                bld.err(b.err(format!(
+                    "invalid name `{}` (UPPER_CASE parts joined with dots)",
+                    b.name
+                )));
             }
-            let name = if b.kind == "layout" { base_layout(&b.name).to_string() } else { b.name.clone() };
+            let name = if b.kind == "layout" {
+                base_layout(&b.name).to_string()
+            } else {
+                b.name.clone()
+            };
             bld.defs.insert(name.clone(), kind);
             if let Some(p) = &b.params {
                 bld.params.insert(name, p.clone());
             }
             if b.kind == "menu"
                 && let Some(i) = b.args.iter().position(|t| t.is("context"))
-                    && let Some(c) = b.args.get(i + 1) {
-                        bld.contexts.insert(c.text.clone());
-                    }
+                && let Some(c) = b.args.get(i + 1)
+            {
+                bld.contexts.insert(c.text.clone());
+            }
         }
 
         let apps: Vec<&RawBlock> = blocks.iter().filter(|b| b.kind == "app").collect();
@@ -481,8 +554,11 @@ impl Model {
                 build_app(&mut bld, apps[0])
             }
         };
-        let layout_names: BTreeSet<String> =
-            blocks.iter().filter(|b| b.kind == "layout").map(|b| base_layout(&b.name).to_string()).collect();
+        let layout_names: BTreeSet<String> = blocks
+            .iter()
+            .filter(|b| b.kind == "layout")
+            .map(|b| base_layout(&b.name).to_string())
+            .collect();
         match &app.layout {
             Some(l) if layout_names.contains(l) => {}
             Some(l) => bld.err(apps[0].err(format!("unknown layout `{l}`"))),
@@ -505,7 +581,10 @@ impl Model {
                 }
             }
         }
-        bld.vars = vars.iter().map(|v: &VarDef| (v.name.clone(), v.ty.clone())).collect();
+        bld.vars = vars
+            .iter()
+            .map(|v: &VarDef| (v.name.clone(), v.ty.clone()))
+            .collect();
 
         // Texts first: other blocks resolve text keys against them.
         for b in blocks.iter().filter(|b| b.kind == "text") {
@@ -585,29 +664,50 @@ impl Model {
         for b in blocks.iter().filter(|b| !b.drawing.is_empty()) {
             for (i, line) in b.drawing.iter().enumerate() {
                 if let Some(c) = line.chars().find(|c| crate::frame::char_width(*c) > 1) {
-                    let msg = format!("wide character `{c}` in the drawing of {} {}: it takes two columns", b.kind, b.name);
-                    bld.warnings.push(LoadError::new(&b.file, b.drawing_line + i, msg));
+                    let msg = format!(
+                        "wide character `{c}` in the drawing of {} {}: it takes two columns",
+                        b.kind, b.name
+                    );
+                    bld.warnings
+                        .push(LoadError::new(&b.file, b.drawing_line + i, msg));
                 }
             }
         }
         // Borders come from the style, not the drawing (spec §5, §11).
-        for b in blocks.iter().filter(|b| b.kind == "panel" && b.drawing.len() >= 2) {
-            let edge = |l: &String| l.chars().count() >= 2 && l.chars().all(|c| "+-=─═━┌┐└┘╔╗╚╝╭╮╰╯┏┓┗┛".contains(c));
+        for b in blocks
+            .iter()
+            .filter(|b| b.kind == "panel" && b.drawing.len() >= 2)
+        {
+            let edge = |l: &String| {
+                l.chars().count() >= 2 && l.chars().all(|c| "+-=─═━┌┐└┘╔╗╚╝╭╮╰╯┏┓┗┛".contains(c))
+            };
             if edge(&b.drawing[0]) && b.drawing.last().is_some_and(edge) {
-                let msg = format!("panel {} draws its own border: borders come from the style (`panels - {} border single`)", b.name, b.name);
-                bld.warnings.push(LoadError::new(&b.file, b.drawing_line, msg));
+                let msg = format!(
+                    "panel {} draws its own border: borders come from the style (`panels - {} border single`)",
+                    b.name, b.name
+                );
+                bld.warnings
+                    .push(LoadError::new(&b.file, b.drawing_line, msg));
             }
         }
         model.keymap.add_focus_defaults();
         let app_file = apps[0].file.clone();
         for (ctx, key) in model.keymap.always_shadowing() {
-            bld.warnings.push(LoadError::new(&app_file, 0, format!("key `{key}` is bound in ALWAYS, so its binding in {ctx} never fires")));
+            bld.warnings.push(LoadError::new(
+                &app_file,
+                0,
+                format!("key `{key}` is bound in ALWAYS, so its binding in {ctx} never fires"),
+            ));
         }
         check_texts(&mut bld, &model);
         model.app.keys = base_ctx;
         let mut texts = std::mem::take(&mut bld.texts);
         texts.fallback_language = model.app.language.clone();
-        texts.language = model.settings.language.clone().or_else(|| model.app.language.clone());
+        texts.language = model
+            .settings
+            .language
+            .clone()
+            .or_else(|| model.app.language.clone());
         model.texts = texts;
         model.warnings = bld.warnings;
         bld.errors.into_result(model)
@@ -622,7 +722,10 @@ impl Model {
     /// otherwise the first variant that fits; otherwise the base.
     pub fn choose_layout(&self, base: &str, width: usize, height: usize) -> Option<&LayoutDef> {
         let defs = self.layouts.get(base)?;
-        if let Some(v) = defs.iter().find(|d| d.when.as_ref().is_some_and(|c| c.eval(width, height))) {
+        if let Some(v) = defs
+            .iter()
+            .find(|d| d.when.as_ref().is_some_and(|c| c.eval(width, height)))
+        {
             return Some(v);
         }
         let fits = |d: &LayoutDef| {
@@ -633,7 +736,9 @@ impl Model {
         if fits(base_def) {
             return Some(base_def);
         }
-        defs.iter().find(|d| d.name != base && d.when.is_none() && fits(d)).or(Some(base_def))
+        defs.iter()
+            .find(|d| d.name != base && d.when.is_none() && fits(d))
+            .or(Some(base_def))
     }
 
     /// The content's minimum size of each area in cells. A styled border
@@ -642,21 +747,45 @@ impl Model {
         l.areas
             .iter()
             .map(|(c, a)| {
-                let (mw, mh) = self.panels.get(&a.target).map(|p| (p.width, p.height)).unwrap_or((0, 0));
-                let border = if self.area_border(&a.target).is_some() { 2 } else { 0 };
-                (*c, AreaSize { min_width: mw + border, min_height: mh + border })
+                let (mw, mh) = self
+                    .panels
+                    .get(&a.target)
+                    .map(|p| (p.width, p.height))
+                    .unwrap_or((0, 0));
+                let border = if self.area_border(&a.target).is_some() {
+                    2
+                } else {
+                    0
+                };
+                (
+                    *c,
+                    AreaSize {
+                        min_width: mw + border,
+                        min_height: mh + border,
+                    },
+                )
             })
             .collect()
     }
 
     /// The border a `panels` style row gives a layout area.
     pub fn area_border(&self, target: &str) -> Option<Border> {
-        self.style.border(&[target.to_string()]).filter(|b| *b != Border::None)
+        self.style
+            .border(&[target.to_string()])
+            .filter(|b| *b != Border::None)
     }
 }
 
 fn build_app(bld: &mut Builder, b: &RawBlock) -> App {
-    let mut app = App { name: b.name.clone(), version: String::new(), layout: None, language: None, workdir: None, keys: None, start: None };
+    let mut app = App {
+        name: b.name.clone(),
+        version: String::new(),
+        layout: None,
+        language: None,
+        workdir: None,
+        keys: None,
+        start: None,
+    };
     if !is_name(&b.name) {
         bld.err(b.err(format!("invalid app name `{}`", b.name)));
     }
@@ -673,7 +802,10 @@ fn build_app(bld: &mut Builder, b: &RawBlock) -> App {
         match item.key() {
             "termplate" => {
                 if !SUPPORTED_VERSIONS.contains(&value.as_str()) {
-                    bld.err(item.err(format!("unsupported termplate version {value} (supported: {})", SUPPORTED_VERSIONS.join(", "))));
+                    bld.err(item.err(format!(
+                        "unsupported termplate version {value} (supported: {})",
+                        SUPPORTED_VERSIONS.join(", ")
+                    )));
                 }
                 app.version = value;
             }
@@ -745,7 +877,9 @@ fn build_var(bld: &mut Builder, item: &RawItem) -> Option<VarDef> {
             return Some(VarDef { name, ty, default });
         }
         other => {
-            bld.err(item.err(format!("unknown type `{other}` (text, number, bool, list, choice)")));
+            bld.err(item.err(format!(
+                "unknown type `{other}` (text, number, bool, list, choice)"
+            )));
             return None;
         }
     };
@@ -769,10 +903,16 @@ fn build_var(bld: &mut Builder, item: &RawItem) -> Option<VarDef> {
 /// Parses call arguments `a, name: b` (RogueScript form, positional first).
 fn parse_args(bld: &mut Builder, item: &RawItem, inner: &str) -> Vec<Arg> {
     let mut out: Vec<Arg> = Vec::new();
-    for a in split_top_level(inner, ',').into_iter().map(str::trim).filter(|a| !a.is_empty()) {
-        let named = a
-            .split_once(':')
-            .filter(|(n, v)| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && v.starts_with(' '));
+    for a in split_top_level(inner, ',')
+        .into_iter()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+    {
+        let named = a.split_once(':').filter(|(n, v)| {
+            !n.is_empty()
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && v.starts_with(' ')
+        });
         match named {
             Some((n, v)) => out.push((Some(n.to_string()), bld.expr(v, item, ExprKind::Value))),
             None => {
@@ -801,14 +941,19 @@ fn split_call(s: &str) -> Result<(&str, Option<&str>), String> {
 fn check_args(bld: &mut Builder, item: &RawItem, target: &str, args: &[Arg]) {
     let params = bld.params.get(target).cloned().unwrap_or_default();
     if args.len() > params.len() {
-        bld.err(item.err(format!("`{target}` takes {} argument(s), got {}", params.len(), args.len())));
+        bld.err(item.err(format!(
+            "`{target}` takes {} argument(s), got {}",
+            params.len(),
+            args.len()
+        )));
         return;
     }
     for (name, _) in args.iter() {
         if let Some(n) = name
-            && !params.iter().any(|p| p.name == *n) {
-                bld.err(item.err(format!("`{target}` has no parameter `{n}`")));
-            }
+            && !params.iter().any(|p| p.name == *n)
+        {
+            bld.err(item.err(format!("`{target}` has no parameter `{n}`")));
+        }
     }
 }
 
@@ -818,7 +963,12 @@ fn parse_named(bld: &mut Builder, item: &RawItem, from: usize, to: usize) -> Vec
     let starts: Vec<usize> = (from..to)
         .filter(|&i| {
             let w = &t[i].text;
-            !t[i].quoted && w.len() > 1 && w.ends_with(':') && w[..w.len() - 1].chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            !t[i].quoted
+                && w.len() > 1
+                && w.ends_with(':')
+                && w[..w.len() - 1]
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
         })
         .collect();
     if starts.first() != Some(&from) {
@@ -840,7 +990,11 @@ fn build_layout(bld: &mut Builder, b: &RawBlock) -> Option<LayoutDef> {
     let is_variant = base != b.name;
     let grid_form = b.args.first().is_some_and(|t| t.is("grid"));
     let args = &b.args[grid_form as usize..];
-    let args_text = if grid_form { b.args_text.trim_start().trim_start_matches("grid") } else { &b.args_text };
+    let args_text = if grid_form {
+        b.args_text.trim_start().trim_start_matches("grid")
+    } else {
+        &b.args_text
+    };
     let when = if args.is_empty() {
         None
     } else if args[0].is("when") && is_variant {
@@ -852,15 +1006,27 @@ fn build_layout(bld: &mut Builder, b: &RawBlock) -> Option<LayoutDef> {
             }
         }
     } else {
-        bld.err(b.err(format!("unexpected `{}` in layout header (variants use `layout NAME.variant when …`)", args_text.trim())));
+        bld.err(b.err(format!(
+            "unexpected `{}` in layout header (variants use `layout NAME.variant when …`)",
+            args_text.trim()
+        )));
         None
     };
     if grid_form {
         let (grid, areas, order) = build_grid_areas(bld, b)?;
-        return Some(LayoutDef { name: b.name.clone(), base, when, grid, areas, order });
+        return Some(LayoutDef {
+            name: b.name.clone(),
+            base,
+            when,
+            grid,
+            areas,
+            order,
+        });
     }
     if !b.items.is_empty() {
-        bld.err(b.items[0].err("a drawn layout has no items (`layout NAME grid` takes `- columns` and `- rows`)"));
+        bld.err(b.items[0].err(
+            "a drawn layout has no items (`layout NAME grid` takes `- columns` and `- rows`)",
+        ));
     }
     let mut grid = match analyze(&b.drawing) {
         Ok(g) => g,
@@ -876,11 +1042,15 @@ fn build_layout(bld: &mut Builder, b: &RawBlock) -> Option<LayoutDef> {
         let key = item.key();
         let mut chars = key.chars();
         let (Some(ch), None) = (chars.next(), chars.next()) else {
-            bld.err(item.err(format!("layout legend key must be one character, got `{key}`")));
+            bld.err(item.err(format!(
+                "layout legend key must be one character, got `{key}`"
+            )));
             continue;
         };
         if !grid.areas.contains_key(&ch) {
-            bld.err(item.err(format!("legend `{ch}` does not appear in the layout drawing")));
+            bld.err(item.err(format!(
+                "legend `{ch}` does not appear in the layout drawing"
+            )));
             continue;
         }
         if item.tokens.len() < 2 {
@@ -889,7 +1059,10 @@ fn build_layout(bld: &mut Builder, b: &RawBlock) -> Option<LayoutDef> {
         }
         // `STATS(player, title: "x")` may span several words
         let mut opts_from = 2;
-        while item.span(1, opts_from).matches('(').count() > item.span(1, opts_from).matches(')').count() && opts_from < item.tokens.len() {
+        while item.span(1, opts_from).matches('(').count()
+            > item.span(1, opts_from).matches(')').count()
+            && opts_from < item.tokens.len()
+        {
             opts_from += 1;
         }
         let target_text = item.span(1, opts_from).to_string();
@@ -900,8 +1073,12 @@ fn build_layout(bld: &mut Builder, b: &RawBlock) -> Option<LayoutDef> {
                 continue;
             }
         };
-        let target = bld.resolve(item, target_name, &["panel", "menu", "log", "input"]).unwrap_or_default();
-        let args = arg_text.map(|a| parse_args(bld, item, a)).unwrap_or_default();
+        let target = bld
+            .resolve(item, target_name, &["panel", "menu", "log", "input"])
+            .unwrap_or_default();
+        let args = arg_text
+            .map(|a| parse_args(bld, item, a))
+            .unwrap_or_default();
         if !target.is_empty() {
             check_args(bld, item, &target, &args);
         }
@@ -920,7 +1097,9 @@ fn build_layout(bld: &mut Builder, b: &RawBlock) -> Option<LayoutDef> {
                 }),
                 "size.width" => Dim::parse(value).map(|d| width = d),
                 "size.height" => Dim::parse(value).map(|d| height = d),
-                _ => Err(format!("unknown area option `{word}` (size WxH, size.width N, size.height N)")),
+                _ => Err(format!(
+                    "unknown area option `{word}` (size WxH, size.width N, size.height N)"
+                )),
             };
             if let Err(e) = r {
                 bld.err(item.err(e));
@@ -943,7 +1122,14 @@ fn build_layout(bld: &mut Builder, b: &RawBlock) -> Option<LayoutDef> {
     if let Err(e) = grid.set_sizes(&dims) {
         bld.err(b.err(e));
     }
-    Some(LayoutDef { name: b.name.clone(), base, when, grid, areas, order })
+    Some(LayoutDef {
+        name: b.name.clone(),
+        base,
+        when,
+        grid,
+        areas,
+        order,
+    })
 }
 
 /// Characters standing for the named areas of a grid layout in its [`Grid`].
@@ -952,7 +1138,10 @@ const GRID_AREA_CHARS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvw
 /// `layout NAME grid` (spec §4.1): rows of area names, a name repeated
 /// over neighbouring cells spans them, and `- columns` / `- rows` give one
 /// size per grid column and row: the grid's tracks.
-fn build_grid_areas(bld: &mut Builder, b: &RawBlock) -> Option<(Grid, BTreeMap<char, AreaDef>, Vec<char>)> {
+fn build_grid_areas(
+    bld: &mut Builder,
+    b: &RawBlock,
+) -> Option<(Grid, BTreeMap<char, AreaDef>, Vec<char>)> {
     if b.has_legend {
         bld.err(b.err("a grid layout names its areas in the grid and has no legend"));
     }
@@ -966,8 +1155,15 @@ fn build_grid_areas(bld: &mut Builder, b: &RawBlock) -> Option<(Grid, BTreeMap<c
                 continue;
             }
         };
-        match item.tokens[1..].iter().map(|t| Dim::parse(&t.text)).collect::<Result<Vec<_>, _>>() {
-            Ok(d) if d.is_empty() => bld.err(item.err(format!("`{}` needs a size per grid track (N, N% or *)", item.key()))),
+        match item.tokens[1..]
+            .iter()
+            .map(|t| Dim::parse(&t.text))
+            .collect::<Result<Vec<_>, _>>()
+        {
+            Ok(d) if d.is_empty() => bld.err(item.err(format!(
+                "`{}` needs a size per grid track (N, N% or *)",
+                item.key()
+            ))),
             Ok(d) => {
                 if slot.replace(d).is_some() {
                     bld.err(item.err(format!("duplicate `{}`", item.key())));
@@ -985,13 +1181,23 @@ fn build_grid_areas(bld: &mut Builder, b: &RawBlock) -> Option<(Grid, BTreeMap<c
     let mut drawing = Vec::new();
     for (y, line) in b.drawing.iter().enumerate() {
         let mut row = String::new();
-        for cell in split_top_level(line.trim(), ' ').into_iter().map(str::trim).filter(|c| !c.is_empty()) {
-            let i = names.iter().position(|(n, _)| n == cell).unwrap_or_else(|| {
-                names.push((cell.to_string(), y));
-                names.len() - 1
-            });
+        for cell in split_top_level(line.trim(), ' ')
+            .into_iter()
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+        {
+            let i = names
+                .iter()
+                .position(|(n, _)| n == cell)
+                .unwrap_or_else(|| {
+                    names.push((cell.to_string(), y));
+                    names.len() - 1
+                });
             let Some(ch) = GRID_AREA_CHARS.chars().nth(i) else {
-                bld.err(b.err(format!("a grid layout has at most {} areas", GRID_AREA_CHARS.len())));
+                bld.err(b.err(format!(
+                    "a grid layout has at most {} areas",
+                    GRID_AREA_CHARS.len()
+                )));
                 return None;
             };
             row.push(ch);
@@ -1000,10 +1206,22 @@ fn build_grid_areas(bld: &mut Builder, b: &RawBlock) -> Option<(Grid, BTreeMap<c
     }
     let line_of = |y: usize| b.drawing_line.max(b.line) + y;
     let named = |msg: String| {
-        names.iter().zip(GRID_AREA_CHARS.chars()).fold(msg, |m, ((n, _), c)| m.replace(&format!("`{c}`"), &format!("`{n}`")))
+        names
+            .iter()
+            .zip(GRID_AREA_CHARS.chars())
+            .fold(msg, |m, ((n, _), c)| {
+                m.replace(&format!("`{c}`"), &format!("`{n}`"))
+            })
     };
-    if let Some(y) = drawing.iter().position(|r| r.chars().count() != drawing[0].chars().count()) {
-        bld.err(LoadError::new(&b.file, line_of(y), "every grid row must have the same number of areas"));
+    if let Some(y) = drawing
+        .iter()
+        .position(|r| r.chars().count() != drawing[0].chars().count())
+    {
+        bld.err(LoadError::new(
+            &b.file,
+            line_of(y),
+            "every grid row must have the same number of areas",
+        ));
         return None;
     }
     let mut grid = match analyze_grid(&drawing) {
@@ -1013,10 +1231,17 @@ fn build_grid_areas(bld: &mut Builder, b: &RawBlock) -> Option<(Grid, BTreeMap<c
             return None;
         }
     };
-    for (what, sizes, tracks) in [("columns", columns, &mut grid.columns), ("rows", rows, &mut grid.rows)] {
+    for (what, sizes, tracks) in [
+        ("columns", columns, &mut grid.columns),
+        ("rows", rows, &mut grid.rows),
+    ] {
         let Some(sizes) = sizes else { continue };
         if sizes.len() != tracks.len() {
-            bld.err(b.err(format!("`{what}` gives {} size(s) but the grid has {} {what}", sizes.len(), tracks.len())));
+            bld.err(b.err(format!(
+                "`{what}` gives {} size(s) but the grid has {} {what}",
+                sizes.len(),
+                tracks.len()
+            )));
             return None;
         }
         for (t, size) in tracks.iter_mut().zip(sizes) {
@@ -1040,8 +1265,12 @@ fn build_grid_areas(bld: &mut Builder, b: &RawBlock) -> Option<(Grid, BTreeMap<c
                 continue;
             }
         };
-        let target = bld.resolve(&item, target_name, &["panel", "menu", "log", "input"]).unwrap_or_default();
-        let args = arg_text.map(|a| parse_args(bld, &item, a)).unwrap_or_default();
+        let target = bld
+            .resolve(&item, target_name, &["panel", "menu", "log", "input"])
+            .unwrap_or_default();
+        let args = arg_text
+            .map(|a| parse_args(bld, &item, a))
+            .unwrap_or_default();
         if !target.is_empty() {
             check_args(bld, &item, &target, &args);
         }
@@ -1054,10 +1283,12 @@ fn build_grid_areas(bld: &mut Builder, b: &RawBlock) -> Option<(Grid, BTreeMap<c
 /// Splits a trailing alignment word off `tokens[from..]`.
 fn split_align(item: &RawItem, from: usize) -> (usize, Align) {
     let n = item.tokens.len();
-    if n > from + 1 && !item.tokens[n - 1].quoted
-        && let Some(a) = Align::parse(&item.tokens[n - 1].text) {
-            return (n - 1, a);
-        }
+    if n > from + 1
+        && !item.tokens[n - 1].quoted
+        && let Some(a) = Align::parse(&item.tokens[n - 1].text)
+    {
+        return (n - 1, a);
+    }
     (n, Align::Left)
 }
 
@@ -1084,7 +1315,9 @@ fn build_panel(bld: &mut Builder, b: &RawBlock) -> Option<PanelDef> {
                 then = parse_action(bld, &header, i + 1, header.tokens.len());
                 break;
             }
-            (w, _) => bld.err(b.err(format!("unknown panel option `{w}` (refresh TIME, then ACTION)"))),
+            (w, _) => bld.err(b.err(format!(
+                "unknown panel option `{w}` (refresh TIME, then ACTION)"
+            ))),
         }
         i += 2;
     }
@@ -1108,7 +1341,11 @@ fn build_panel(bld: &mut Builder, b: &RawBlock) -> Option<PanelDef> {
             continue;
         }
         let Some(kind_tok) = item.tokens.get(1) else {
-            bld.err(item.err("legend entry needs a field kind (text, value, param, bar, input, spinner)"));
+            bld.err(
+                item.err(
+                    "legend entry needs a field kind (text, value, param, bar, input, spinner)",
+                ),
+            );
             continue;
         };
         let (end, align) = split_align(item, 2);
@@ -1126,21 +1363,36 @@ fn build_panel(bld: &mut Builder, b: &RawBlock) -> Option<PanelDef> {
                     stop = end - 1;
                 }
                 let key = bld.text_key(item, &key_tok.text);
-                let tparams = if stop > 3 { parse_named(bld, item, 3, stop) } else { vec![] };
-                FieldKind::Text { key, params: tparams }
+                let tparams = if stop > 3 {
+                    parse_named(bld, item, 3, stop)
+                } else {
+                    vec![]
+                };
+                FieldKind::Text {
+                    key,
+                    params: tparams,
+                }
             }
             "value" => {
                 // `ansi` before the alignment keeps the value's colors (spec §5)
                 let ansi = end > 3 && item.tokens[end - 1].is("ansi");
                 let stop = if ansi { end - 1 } else { end };
-                FieldKind::Value { expr: bld.expr(item.span(2, stop), item, ExprKind::Value), ansi }
+                FieldKind::Value {
+                    expr: bld.expr(item.span(2, stop), item, ExprKind::Value),
+                    ansi,
+                }
             }
             "param" => match item.tokens.get(2) {
                 Some(p) if end == 3 => {
                     if !params.iter().any(|x| x.name == p.text) {
-                        bld.err(item.err(format!("`{}` is not a parameter of panel {}", p.text, b.name)));
+                        bld.err(item.err(format!(
+                            "`{}` is not a parameter of panel {}",
+                            p.text, b.name
+                        )));
                     }
-                    FieldKind::Param { name: p.text.clone() }
+                    FieldKind::Param {
+                        name: p.text.clone(),
+                    }
                 }
                 _ => {
                     bld.err(item.err("`param NAME`"));
@@ -1162,7 +1414,15 @@ fn build_panel(bld: &mut Builder, b: &RawBlock) -> Option<PanelDef> {
                     if let Some(full) = bld.try_resolve(item, &name, &["input"]) {
                         FieldKind::Input { input: full }
                     } else if bld.vars.contains_key(&name) {
-                        bld.implicit_inputs.push(InputDef { name: name.clone(), var: name.clone(), kind: InputKind::Text, validate: None, error: None, then: None, clear: false });
+                        bld.implicit_inputs.push(InputDef {
+                            name: name.clone(),
+                            var: name.clone(),
+                            kind: InputKind::Text,
+                            validate: None,
+                            error: None,
+                            then: None,
+                            clear: false,
+                        });
                         FieldKind::Input { input: name }
                     } else {
                         bld.err(item.err(format!("unknown input or variable `{name}`")));
@@ -1175,7 +1435,9 @@ fn build_panel(bld: &mut Builder, b: &RawBlock) -> Option<PanelDef> {
                 }
             },
             "grid" => {
-                let Some(kind) = build_grid(bld, item, &det.fields) else { continue };
+                let Some(kind) = build_grid(bld, item, &det.fields) else {
+                    continue;
+                };
                 kind
             }
             "spinner" => {
@@ -1183,34 +1445,81 @@ fn build_panel(bld: &mut Builder, b: &RawBlock) -> Option<PanelDef> {
                     bld.err(item.err("`spinner when CONDITION`"));
                     continue;
                 }
-                FieldKind::Spinner { when: bld.expr(item.span(3, item.tokens.len()), item, ExprKind::Cond) }
+                FieldKind::Spinner {
+                    when: bld.expr(item.span(3, item.tokens.len()), item, ExprKind::Cond),
+                }
             }
             other => {
                 bld.err(item.err(format!("unknown field kind `{other}`")));
                 continue;
             }
         };
-        let rects = det.fields.iter().filter(|f| f.name == item.key()).map(|f| f.rect).collect();
+        let rects = det
+            .fields
+            .iter()
+            .filter(|f| f.name == item.key())
+            .map(|f| f.rect)
+            .collect();
         // grid cells center their content
-        let align = if matches!(kind, FieldKind::Grid { .. }) { Align::Center } else { align };
-        fields.push(FieldDef { name: item.key().to_string(), kind, align, rects });
+        let align = if matches!(kind, FieldKind::Grid { .. }) {
+            Align::Center
+        } else {
+            align
+        };
+        fields.push(FieldDef {
+            name: item.key().to_string(),
+            kind,
+            align,
+            rects,
+        });
     }
-    let def = PanelDef { name: b.name.clone(), params, refresh, then, picture: det.picture, width: det.width, height: det.height, fields };
+    let def = PanelDef {
+        name: b.name.clone(),
+        params,
+        refresh,
+        then,
+        picture: det.picture,
+        width: det.width,
+        height: det.height,
+        fields,
+    };
     if def.then.is_some() && !def.is_form() {
         bld.err(b.err(format!("panel `{}` has `then` but no input fields", b.name)));
     }
-    let cursor_grids = def.fields.iter().filter(|f| matches!(f.kind, FieldKind::Grid { cursor: Some(_), .. })).count();
+    let cursor_grids = def
+        .fields
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.kind,
+                FieldKind::Grid {
+                    cursor: Some(_),
+                    ..
+                }
+            )
+        })
+        .count();
     if cursor_grids > 1 {
-        bld.err(b.err(format!("panel `{}` has more than one grid with a cursor", b.name)));
+        bld.err(b.err(format!(
+            "panel `{}` has more than one grid with a cursor",
+            b.name
+        )));
     }
     if cursor_grids > 0 && def.is_form() {
-        bld.err(b.err(format!("panel `{}` cannot have both input fields and a grid with a cursor", b.name)));
+        bld.err(b.err(format!(
+            "panel `{}` cannot have both input fields and a grid with a cursor",
+            b.name
+        )));
     }
     Some(def)
 }
 
 /// `- c grid EXPR [ansi] [cursor ROW COL] [then ACTION]` (spec §5.1).
-fn build_grid(bld: &mut Builder, item: &RawItem, detected: &[panel::FieldPos]) -> Option<FieldKind> {
+fn build_grid(
+    bld: &mut Builder,
+    item: &RawItem,
+    detected: &[panel::FieldPos],
+) -> Option<FieldKind> {
     let t = &item.tokens;
     let end = t.len();
     let then_at = (3..end).find(|&i| t[i].is("then"));
@@ -1232,7 +1541,9 @@ fn build_grid(bld: &mut Builder, item: &RawItem, detected: &[panel::FieldPos]) -
             for v in [&row, &col] {
                 match bld.vars.get(v) {
                     Some(VarType::Number { .. }) => {}
-                    Some(_) => bld.err(item.err(format!("a grid cursor needs number variables, `{v}` is not one"))),
+                    Some(_) => bld.err(item.err(format!(
+                        "a grid cursor needs number variables, `{v}` is not one"
+                    ))),
                     None => bld.err(item.err(format!("unknown variable `{v}`"))),
                 }
             }
@@ -1277,10 +1588,19 @@ fn build_grid(bld: &mut Builder, item: &RawItem, detected: &[panel::FieldPos]) -
         return None;
     }
     if cells.iter().any(|row| row.len() != cells[0].len()) {
-        bld.err(item.err(format!("every row of grid `{}` needs the same number of cells", item.key())));
+        bld.err(item.err(format!(
+            "every row of grid `{}` needs the same number of cells",
+            item.key()
+        )));
         return None;
     }
-    Some(FieldKind::Grid { expr, ansi, cells, cursor, then })
+    Some(FieldKind::Grid {
+        expr,
+        ansi,
+        cells,
+        cursor,
+        then,
+    })
 }
 
 /// Parses an action from `item.tokens[from..to]`.
@@ -1318,7 +1638,11 @@ fn parse_action(bld: &mut Builder, item: &RawItem, from: usize, to: usize) -> Op
             let target = bld.resolve(item, name, &["menu", "panel", "input", "layout"])?;
             let args = args.map(|a| parse_args(bld, item, a)).unwrap_or_default();
             check_args(bld, item, &target, &args);
-            Action::Open { target, args, stack }
+            Action::Open {
+                target,
+                args,
+                stack,
+            }
         }
         "set" => {
             let var = t.get(1)?.text.clone();
@@ -1329,7 +1653,10 @@ fn parse_action(bld: &mut Builder, item: &RawItem, from: usize, to: usize) -> Op
                 bld.err(item.err("`set VARIABLE VALUE`"));
                 return None;
             }
-            Action::Set { var, value: bld.expr(item.span(from + 2, to), item, ExprKind::Value) }
+            Action::Set {
+                var,
+                value: bld.expr(item.span(from + 2, to), item, ExprKind::Value),
+            }
         }
         "toggle" => {
             if !need_args(bld, 1) {
@@ -1339,7 +1666,9 @@ fn parse_action(bld: &mut Builder, item: &RawItem, from: usize, to: usize) -> Op
             match bld.vars.get(&name) {
                 Some(VarType::Bool) => Action::Toggle(name),
                 Some(_) => {
-                    bld.err(item.err(format!("`toggle` needs a bool variable or a panel, `{name}` is neither")));
+                    bld.err(item.err(format!(
+                        "`toggle` needs a bool variable or a panel, `{name}` is neither"
+                    )));
                     return None;
                 }
                 None => Action::TogglePanel(bld.resolve(item, &name, &["panel"])?),
@@ -1353,7 +1682,9 @@ fn parse_action(bld: &mut Builder, item: &RawItem, from: usize, to: usize) -> Op
             let var = t[1].text.clone();
             let check_number = |bld: &mut Builder, v: &str| match bld.vars.get(v) {
                 Some(VarType::Number { .. }) => {}
-                Some(_) => bld.err(item.err(format!("`adjust` needs number variables, `{v}` is not one"))),
+                Some(_) => {
+                    bld.err(item.err(format!("`adjust` needs number variables, `{v}` is not one")))
+                }
                 None => bld.err(item.err(format!("unknown variable `{v}`"))),
             };
             check_number(bld, &var);
@@ -1396,8 +1727,15 @@ fn parse_action(bld: &mut Builder, item: &RawItem, from: usize, to: usize) -> Op
                 return None;
             }
             let toks = &item.tokens[from + 1..end];
-            let cmdline = if toks.len() == 1 && toks[0].quoted { toks[0].text.clone() } else { item.span(from + 1, end).to_string() };
-            Action::Run { cmdline, interactive }
+            let cmdline = if toks.len() == 1 && toks[0].quoted {
+                toks[0].text.clone()
+            } else {
+                item.span(from + 1, end).to_string()
+            };
+            Action::Run {
+                cmdline,
+                interactive,
+            }
         }
         word => {
             let word = action_alias(word);
@@ -1463,7 +1801,11 @@ fn build_command(bld: &mut Builder, b: &RawBlock) -> CommandDef {
                 _ => bld.err(item.err("`window [tab|split|popup]`")),
             },
             "run" => {
-                if let Some(Action::Run { cmdline, interactive }) = parse_action(bld, item, 0, item.tokens.len()) {
+                if let Some(Action::Run {
+                    cmdline,
+                    interactive,
+                }) = parse_action(bld, item, 0, item.tokens.len())
+                {
                     c.run = Some(cmdline);
                     c.interactive = interactive;
                 }
@@ -1475,7 +1817,8 @@ fn build_command(bld: &mut Builder, b: &RawBlock) -> CommandDef {
                             let e = bld.expr(v, item, ExprKind::Value);
                             c.env.push((k.to_string(), e));
                         }
-                        _ => bld.err(item.err(format!("env entries are NAME=VALUE, got `{}`", t.text))),
+                        _ => bld
+                            .err(item.err(format!("env entries are NAME=VALUE, got `{}`", t.text))),
                     }
                 }
             }
@@ -1489,9 +1832,10 @@ fn build_command(bld: &mut Builder, b: &RawBlock) -> CommandDef {
             "into" => {
                 c.into = one(bld);
                 if let Some(v) = &c.into
-                    && !bld.vars.contains_key(v) {
-                        bld.err(item.err(format!("unknown variable `{v}`")));
-                    }
+                    && !bld.vars.contains_key(v)
+                {
+                    bld.err(item.err(format!("unknown variable `{v}`")));
+                }
             }
             "secret" => match item.tokens.get(1..) {
                 Some([v, m]) => {
@@ -1516,19 +1860,35 @@ fn build_command(bld: &mut Builder, b: &RawBlock) -> CommandDef {
     if let Some(script) = &b.script {
         let at = |line: usize, msg: String| LoadError::new(&script.file, line, msg);
         if c.run.is_some() {
-            bld.err(at(script.line - 1, "a command has either `- run` or `run:`, not both".into()));
+            bld.err(at(
+                script.line - 1,
+                "a command has either `- run` or `run:`, not both".into(),
+            ));
         }
         let lang = script.lang.as_str();
         match &c.shell {
-            Some(sh) if !lang.is_empty() && !sh.rsplit('/').next().unwrap_or(sh).starts_with(lang) => {
-                bld.err(at(script.line - 1, format!("`- shell {sh}` contradicts the script's language `{lang}`")))
+            Some(sh)
+                if !lang.is_empty() && !sh.rsplit('/').next().unwrap_or(sh).starts_with(lang) =>
+            {
+                bld.err(at(
+                    script.line - 1,
+                    format!("`- shell {sh}` contradicts the script's language `{lang}`"),
+                ))
             }
             Some(_) => {}
-            None if matches!(lang, "" | "sh" | "bash" | "zsh") => c.shell = (!lang.is_empty()).then(|| lang.to_string()),
-            None => bld.err(at(script.line - 1, format!("unknown script language `{lang}`: name the interpreter with `- shell`"))),
+            None if matches!(lang, "" | "sh" | "bash" | "zsh") => {
+                c.shell = (!lang.is_empty()).then(|| lang.to_string())
+            }
+            None => bld.err(at(
+                script.line - 1,
+                format!("unknown script language `{lang}`: name the interpreter with `- shell`"),
+            )),
         }
         let text = script.text();
-        if let Err((line, msg)) = bld.host.check_script(c.shell.as_deref().unwrap_or("sh"), Some(&text)) {
+        if let Err((line, msg)) = bld
+            .host
+            .check_script(c.shell.as_deref().unwrap_or("sh"), Some(&text))
+        {
             let line = line.map_or(script.line - 1, |l| script.line + l - 1);
             bld.err(at(line, format!("command `{}`: {msg}", c.name)));
         }
@@ -1542,17 +1902,25 @@ fn build_command(bld: &mut Builder, b: &RawBlock) -> CommandDef {
         }
     }
     if c.run.is_none() && c.then.is_none() {
-        bld.err(b.err(format!("command `{}` needs `run`, `run:` or `then`", c.name)));
+        bld.err(b.err(format!(
+            "command `{}` needs `run`, `run:` or `then`",
+            c.name
+        )));
     }
     if c.window.is_some() {
         if c.run.is_none() {
             bld.err(b.err("`window` needs `- run` or `run:`"));
         }
-        for (bad, what) in
-            [(c.interactive, "interactive"), (c.output.is_some(), "output"), (c.into.is_some(), "into"), (c.timeout.is_some(), "timeout")]
-        {
+        for (bad, what) in [
+            (c.interactive, "interactive"),
+            (c.output.is_some(), "output"),
+            (c.into.is_some(), "into"),
+            (c.timeout.is_some(), "timeout"),
+        ] {
             if bad {
-                bld.err(b.err(format!("`window` cannot be combined with `{what}` (spec §15.1)")));
+                bld.err(b.err(format!(
+                    "`window` cannot be combined with `{what}` (spec §15.1)"
+                )));
             }
         }
         if c.secrets.iter().any(|(_, m)| *m == SecretMode::Stdin) {
@@ -1562,7 +1930,12 @@ fn build_command(bld: &mut Builder, b: &RawBlock) -> CommandDef {
     if c.timeout.is_some() && c.interactive {
         bld.err(b.err("an `interactive` command has no timeout"));
     }
-    if c.secrets.iter().filter(|(_, m)| *m == SecretMode::Stdin).count() > 1 {
+    if c.secrets
+        .iter()
+        .filter(|(_, m)| *m == SecretMode::Stdin)
+        .count()
+        > 1
+    {
         bld.err(b.err("only one secret can be passed on stdin"));
     }
     c
@@ -1593,16 +1966,24 @@ fn build_menu(bld: &mut Builder, b: &RawBlock) -> MenuDef {
                 }
                 i += 1;
             }
-            other => bld.err(b.err(format!("unknown menu option `{other}` (list, size WxH, context NAME, final)"))),
+            other => bld.err(b.err(format!(
+                "unknown menu option `{other}` (list, size WxH, context NAME, final)"
+            ))),
         }
         i += 1;
     }
-    let kind = if is_list { MenuKind::List(Box::new(build_list(bld, b))) } else { build_static_menu(bld, b) };
+    let kind = if is_list {
+        MenuKind::List(Box::new(build_list(bld, b)))
+    } else {
+        build_static_menu(bld, b)
+    };
     if final_ {
         let leaves = match &kind {
-            MenuKind::Static(items) => items
-                .iter()
-                .any(|it| it.hide_when.is_none() && it.disabled_when.is_none() && matches!(it.action, Action::Quit | Action::Open { .. })),
+            MenuKind::Static(items) => items.iter().any(|it| {
+                it.hide_when.is_none()
+                    && it.disabled_when.is_none()
+                    && matches!(it.action, Action::Quit | Action::Open { .. })
+            }),
             MenuKind::List(_) => false,
         };
         if !leaves {
@@ -1612,7 +1993,14 @@ fn build_menu(bld: &mut Builder, b: &RawBlock) -> MenuDef {
             )));
         }
     }
-    MenuDef { name: b.name.clone(), params: b.params.clone().unwrap_or_default(), kind, context, size, final_ }
+    MenuDef {
+        name: b.name.clone(),
+        params: b.params.clone().unwrap_or_default(),
+        kind,
+        context,
+        size,
+        final_,
+    }
 }
 
 /// Positions of `hide when` / `disabled when` in an item.
@@ -1625,12 +2013,19 @@ struct ItemTail {
 fn item_tail(item: &RawItem, from: usize) -> ItemTail {
     let t = &item.tokens;
     let end = t.len();
-    let kw = |name: &str| (from..end.saturating_sub(1)).find(|&i| t[i].is(name) && t[i + 1].is("when"));
+    let kw =
+        |name: &str| (from..end.saturating_sub(1)).find(|&i| t[i].is(name) && t[i + 1].is("when"));
     let h = kw("hide");
     let d = kw("disabled");
     let action_end = [h, d].iter().flatten().copied().min().unwrap_or(end);
-    let range = |start: Option<usize>, other: Option<usize>| start.map(|s| (s + 2, other.filter(|o| *o > s).unwrap_or(end)));
-    ItemTail { action_end, hide: range(h, d), disabled: range(d, h) }
+    let range = |start: Option<usize>, other: Option<usize>| {
+        start.map(|s| (s + 2, other.filter(|o| *o > s).unwrap_or(end)))
+    };
+    ItemTail {
+        action_end,
+        hide: range(h, d),
+        disabled: range(d, h),
+    }
 }
 
 fn build_static_menu(bld: &mut Builder, b: &RawBlock) -> MenuKind {
@@ -1651,7 +2046,9 @@ fn build_static_menu(bld: &mut Builder, b: &RawBlock) -> MenuKind {
         }
         let mut from = 1;
         if let Some(d) = item.tokens.get(1).filter(|t| t.quoted) {
-            bld.texts.defaults.insert(format!("{}.{key}", b.name), d.text.clone());
+            bld.texts
+                .defaults
+                .insert(format!("{}.{key}", b.name), d.text.clone());
             from = 2;
         }
         let tail = item_tail(item, from);
@@ -1675,10 +2072,19 @@ fn build_static_menu(bld: &mut Builder, b: &RawBlock) -> MenuKind {
                 },
             }
         };
-        let hide_when = tail.hide.map(|(s, e)| bld.expr(item.span(s, e), item, ExprKind::Cond));
-        let disabled_when = tail.disabled.map(|(s, e)| bld.expr(item.span(s, e), item, ExprKind::Cond));
+        let hide_when = tail
+            .hide
+            .map(|(s, e)| bld.expr(item.span(s, e), item, ExprKind::Cond));
+        let disabled_when = tail
+            .disabled
+            .map(|(s, e)| bld.expr(item.span(s, e), item, ExprKind::Cond));
         if let Some(action) = action {
-            items.push(MenuItem { key, action, hide_when, disabled_when });
+            items.push(MenuItem {
+                key,
+                action,
+                hide_when,
+                disabled_when,
+            });
         }
     }
     if b.items.is_empty() {
@@ -1748,7 +2154,9 @@ fn build_list(bld: &mut Builder, b: &RawBlock) -> ListDef {
                         continue;
                     }
                     let Some((name, w)) = t.text.split_once(':') else {
-                        bld.err(item.err(format!("column `{}` must be NAME:WIDTH or NAME:*", t.text)));
+                        bld.err(
+                            item.err(format!("column `{}` must be NAME:WIDTH or NAME:*", t.text)),
+                        );
                         continue;
                     };
                     let width = if w == "*" {
@@ -1759,7 +2167,11 @@ fn build_list(bld: &mut Builder, b: &RawBlock) -> ListDef {
                         bld.err(item.err(format!("bad column width `{w}`")));
                         continue;
                     };
-                    cols.push(Column { name: name.to_string(), width, align: Align::Left });
+                    cols.push(Column {
+                        name: name.to_string(),
+                        width,
+                        align: Align::Left,
+                    });
                 }
                 l.columns = cols;
             }
@@ -1781,7 +2193,15 @@ fn build_list(bld: &mut Builder, b: &RawBlock) -> ListDef {
 }
 
 fn build_input(bld: &mut Builder, b: &RawBlock) -> InputDef {
-    let mut inp = InputDef { name: b.name.clone(), var: String::new(), kind: InputKind::Text, validate: None, error: None, then: None, clear: false };
+    let mut inp = InputDef {
+        name: b.name.clone(),
+        var: String::new(),
+        kind: InputKind::Text,
+        validate: None,
+        error: None,
+        then: None,
+        clear: false,
+    };
     for item in &b.items {
         let one = |bld: &mut Builder| -> Option<String> {
             if item.tokens.len() == 2 {
@@ -1808,7 +2228,9 @@ fn build_input(bld: &mut Builder, b: &RawBlock) -> InputDef {
                     Some("path") => InputKind::Path,
                     Some("choice") => InputKind::Choice,
                     Some(o) => {
-                        bld.err(item.err(format!("unknown input kind `{o}` (text, number, password, path, choice)")));
+                        bld.err(item.err(format!(
+                            "unknown input kind `{o}` (text, number, password, path, choice)"
+                        )));
                         InputKind::Text
                     }
                 }
@@ -1834,7 +2256,13 @@ fn build_input(bld: &mut Builder, b: &RawBlock) -> InputDef {
 }
 
 fn build_log(bld: &mut Builder, b: &RawBlock) -> LogDef {
-    let mut l = LogDef { name: b.name.clone(), history: 1000, merge: false, more: false, keep_ansi: false };
+    let mut l = LogDef {
+        name: b.name.clone(),
+        history: 1000,
+        merge: false,
+        more: false,
+        keep_ansi: false,
+    };
     let mut i = 0;
     while i < b.args.len() {
         match (b.args[i].text.as_str(), b.args.get(i + 1)) {
@@ -1851,7 +2279,9 @@ fn build_log(bld: &mut Builder, b: &RawBlock) -> LogDef {
             }
             ("more", _) => l.more = true,
             ("merge", _) => l.merge = true,
-            (other, _) => bld.err(b.err(format!("unknown log option `{other}` (history N, merge, more, ansi keep|strip)"))),
+            (other, _) => bld.err(b.err(format!(
+                "unknown log option `{other}` (history N, merge, more, ansi keep|strip)"
+            ))),
         }
         i += 1;
     }
@@ -1865,7 +2295,10 @@ fn build_keys(bld: &mut Builder, b: &RawBlock, keymap: &mut Keymap) {
     let ctx = b.name.as_str();
     if !bld.contexts.contains(ctx) {
         let known: Vec<String> = bld.contexts.iter().cloned().collect();
-        bld.err(b.err(format!("unknown key context `{ctx}` (known: {})", known.join(", "))));
+        bld.err(b.err(format!(
+            "unknown key context `{ctx}` (known: {})",
+            known.join(", ")
+        )));
     }
     let mut i = 0;
     while i < b.args.len() {
@@ -1881,13 +2314,27 @@ fn build_keys(bld: &mut Builder, b: &RawBlock, keymap: &mut Keymap) {
     for item in &b.items {
         let t = &item.tokens;
         let (action, keys_from) = if t.len() >= 2 && t[0].is("focus") {
-            let Some(n) = parse_focus(bld, item, &t[1].text) else { continue };
+            let Some(n) = parse_focus(bld, item, &t[1].text) else {
+                continue;
+            };
             (format!("focus {n}"), 2)
         } else if t.len() >= 2 && (t[0].is("open") || t[0].is("toggle")) {
-            let n = if t[0].is("open") && t.get(2).is_some_and(|w| w.is("stack")) { 3 } else { 2 };
+            let n = if t[0].is("open") && t.get(2).is_some_and(|w| w.is("stack")) {
+                3
+            } else {
+                2
+            };
             let name = match parse_action(bld, item, 0, n) {
-                Some(Action::Open { target, stack: false, .. }) => format!("open {target}"),
-                Some(Action::Open { target, stack: true, .. }) => format!("open {target} stack"),
+                Some(Action::Open {
+                    target,
+                    stack: false,
+                    ..
+                }) => format!("open {target}"),
+                Some(Action::Open {
+                    target,
+                    stack: true,
+                    ..
+                }) => format!("open {target} stack"),
                 Some(Action::Toggle(v)) => format!("toggle {v}"),
                 Some(Action::TogglePanel(p)) => format!("toggle {p}"),
                 _ => continue,
@@ -1918,9 +2365,13 @@ fn build_keys(bld: &mut Builder, b: &RawBlock, keymap: &mut Keymap) {
             match parse_binding(&tok.text) {
                 Ok(bnd) => {
                     if let Some(other) = seen.insert(bnd.clone(), action.clone())
-                        && other != action {
-                            bld.err(item.err(format!("`{}` is bound to both `{other}` and `{action}` in {ctx}", tok.text)));
-                        }
+                        && other != action
+                    {
+                        bld.err(item.err(format!(
+                            "`{}` is bound to both `{other}` and `{action}` in {ctx}",
+                            tok.text
+                        )));
+                    }
                     bindings.push(bnd);
                 }
                 Err(e) => bld.err(item.err(e)),
@@ -1938,9 +2389,18 @@ fn build_text(bld: &mut Builder, b: &RawBlock) {
             bld.err(item.err(format!("text key `{key}` must be UPPER_CASE")));
             continue;
         }
-        let text = if item.tokens.len() == 2 && item.tokens[1].quoted { item.tokens[1].text.clone() } else { item.rest(1).to_string() };
-        bld.texts.langs.entry(lang.clone()).or_default().insert(key.clone(), text);
-        bld.text_locs.insert((lang.clone(), key), (item.file.clone(), item.line));
+        let text = if item.tokens.len() == 2 && item.tokens[1].quoted {
+            item.tokens[1].text.clone()
+        } else {
+            item.rest(1).to_string()
+        };
+        bld.texts
+            .langs
+            .entry(lang.clone())
+            .or_default()
+            .insert(key.clone(), text);
+        bld.text_locs
+            .insert((lang.clone(), key), (item.file.clone(), item.line));
     }
 }
 
@@ -1951,11 +2411,18 @@ fn build_colors(bld: &mut Builder, b: &RawBlock, style: &mut StyleSheet) {
             continue;
         }
         let name = names::qualify(item.namespace.as_deref(), item.key());
-        match item.tokens.get(1).filter(|_| item.tokens.len() == 2).and_then(|t| crate::style::parse_hex(&t.text)) {
+        match item
+            .tokens
+            .get(1)
+            .filter(|_| item.tokens.len() == 2)
+            .and_then(|t| crate::style::parse_hex(&t.text))
+        {
             Some(c) => {
                 style.palette.insert(name, c);
             }
-            None => bld.err(item.err("`- NAME hex` with six lower-case hex digits, e.g. `- STONE 5a5a6e`")),
+            None => bld.err(
+                item.err("`- NAME hex` with six lower-case hex digits, e.g. `- STONE 5a5a6e`"),
+            ),
         }
     }
 }
@@ -2001,7 +2468,12 @@ fn parse_focus(bld: &mut Builder, item: &RawItem, n: &str) -> Option<usize> {
 fn build_settings(bld: &mut Builder, b: &RawBlock) -> Settings {
     let mut s = Settings::default();
     for item in &b.items {
-        let Some(v) = item.tokens.get(1).filter(|_| item.tokens.len() == 2).map(|t| t.text.clone()) else {
+        let Some(v) = item
+            .tokens
+            .get(1)
+            .filter(|_| item.tokens.len() == 2)
+            .map(|t| t.text.clone())
+        else {
             bld.err(item.err(format!("`{}` takes one value", item.key())));
             continue;
         };
@@ -2037,16 +2509,29 @@ fn build_settings(bld: &mut Builder, b: &RawBlock) -> Settings {
 /// `{@KEY}` must exist and must not form cycles, and `{^ACTION}` must name
 /// an action or command (D 10, M 2.5).
 fn check_texts(bld: &mut Builder, model: &Model) {
-    let all_keys: BTreeSet<String> =
-        bld.texts.langs.values().flat_map(|m| m.keys().cloned()).chain(bld.texts.defaults.keys().cloned()).collect();
+    let all_keys: BTreeSet<String> = bld
+        .texts
+        .langs
+        .values()
+        .flat_map(|m| m.keys().cloned())
+        .chain(bld.texts.defaults.keys().cloned())
+        .collect();
     let mut problems: Vec<LoadError> = Vec::new();
     for (lang, map) in &bld.texts.langs {
         for (key, text) in map {
-            let (file, line) = bld.text_locs.get(&(lang.clone(), key.clone())).cloned().unwrap_or_default();
+            let (file, line) = bld
+                .text_locs
+                .get(&(lang.clone(), key.clone()))
+                .cloned()
+                .unwrap_or_default();
             for ph in placeholders(text) {
                 if let Some(r) = ph.strip_prefix('@') {
                     if !all_keys.contains(r) {
-                        problems.push(LoadError::new(&file, line, format!("{key}: unknown text key `{{@{r}}}`")));
+                        problems.push(LoadError::new(
+                            &file,
+                            line,
+                            format!("{key}: unknown text key `{{@{r}}}`"),
+                        ));
                     }
                 } else if let Some(a) = ph.strip_prefix('^') {
                     let known = KEY_ACTIONS.contains(&action_alias(a))
@@ -2055,7 +2540,11 @@ fn check_texts(bld: &mut Builder, model: &Model) {
                         || a.starts_with("toggle ")
                         || a.starts_with("focus ");
                     if !known {
-                        problems.push(LoadError::new(&file, line, format!("{key}: unknown action or command `{{^{a}}}`")));
+                        problems.push(LoadError::new(
+                            &file,
+                            line,
+                            format!("{key}: unknown action or command `{{^{a}}}`"),
+                        ));
                     }
                 }
             }
@@ -2064,7 +2553,11 @@ fn check_texts(bld: &mut Builder, model: &Model) {
                 let mut sorted = cycle.clone();
                 sorted.sort();
                 if sorted.first() == Some(key) {
-                    problems.push(LoadError::new(&file, line, format!("text reference cycle: {}", cycle.join(" → "))));
+                    problems.push(LoadError::new(
+                        &file,
+                        line,
+                        format!("text reference cycle: {}", cycle.join(" → ")),
+                    ));
                 }
             }
         }
@@ -2088,10 +2581,16 @@ pub fn placeholders(text: &str) -> Vec<String> {
     out
 }
 
-fn find_cycle(map: &BTreeMap<String, String>, key: &str, path: &mut Vec<String>) -> Option<Vec<String>> {
+fn find_cycle(
+    map: &BTreeMap<String, String>,
+    key: &str,
+    path: &mut Vec<String>,
+) -> Option<Vec<String>> {
     let text = map.get(key)?;
     for ph in placeholders(text) {
-        let Some(r) = ph.strip_prefix('@') else { continue };
+        let Some(r) = ph.strip_prefix('@') else {
+            continue;
+        };
         if path.first().is_some_and(|f| f == r) {
             let mut c = path.clone();
             c.push(r.to_string());

@@ -74,9 +74,12 @@ impl Binding {
             other => other,
         };
         if let KeyCode::Char(c) = code
-            && !c.is_ascii_alphabetic() && !mods.ctrl && !mods.alt {
-                mods.shift = false;
-            }
+            && !c.is_ascii_alphabetic()
+            && !mods.ctrl
+            && !mods.alt
+        {
+            mods.shift = false;
+        }
         Binding::Key(code, mods)
     }
 
@@ -88,27 +91,37 @@ impl Binding {
     /// what [`parse_binding`] reads back.
     pub fn name(&self) -> String {
         let (mods, base) = match self {
-            Binding::Mouse(m, md) => (md, match m {
-                Mouse::Click => "click".to_string(),
-                Mouse::RightClick => "rclick".into(),
-                Mouse::MiddleClick => "mclick".into(),
-                Mouse::WheelUp => "wheel.up".into(),
-                Mouse::WheelDown => "wheel.down".into(),
-            }),
-            Binding::Key(code, md) => (md, match code {
-                KeyCode::Char(' ') => "space".to_string(),
-                KeyCode::Char('+') => "plus".into(),
-                KeyCode::Char('-') => "minus".into(),
-                KeyCode::Char(c) => c.to_string(),
-                KeyCode::F(n) => format!("f{n}"),
-                KeyCode::BackTab => "shift+tab".into(),
-                KeyCode::PageUp => "pageup".into(),
-                KeyCode::PageDown => "pagedown".into(),
-                other => format!("{other:?}").to_ascii_lowercase(),
-            }),
+            Binding::Mouse(m, md) => (
+                md,
+                match m {
+                    Mouse::Click => "click".to_string(),
+                    Mouse::RightClick => "rclick".into(),
+                    Mouse::MiddleClick => "mclick".into(),
+                    Mouse::WheelUp => "wheel.up".into(),
+                    Mouse::WheelDown => "wheel.down".into(),
+                },
+            ),
+            Binding::Key(code, md) => (
+                md,
+                match code {
+                    KeyCode::Char(' ') => "space".to_string(),
+                    KeyCode::Char('+') => "plus".into(),
+                    KeyCode::Char('-') => "minus".into(),
+                    KeyCode::Char(c) => c.to_string(),
+                    KeyCode::F(n) => format!("f{n}"),
+                    KeyCode::BackTab => "shift+tab".into(),
+                    KeyCode::PageUp => "pageup".into(),
+                    KeyCode::PageDown => "pagedown".into(),
+                    other => format!("{other:?}").to_ascii_lowercase(),
+                },
+            ),
         };
         let mut out = String::new();
-        for (on, m) in [(mods.ctrl, "ctrl+"), (mods.alt, "alt+"), (mods.shift, "shift+")] {
+        for (on, m) in [
+            (mods.ctrl, "ctrl+"),
+            (mods.alt, "alt+"),
+            (mods.shift, "shift+"),
+        ] {
             if on {
                 out.push_str(m);
             }
@@ -118,7 +131,11 @@ impl Binding {
 }
 
 pub fn parse_binding(s: &str) -> Result<Binding, String> {
-    let parts: Vec<&str> = if s == "+" { vec!["+"] } else { s.split('+').collect() };
+    let parts: Vec<&str> = if s == "+" {
+        vec!["+"]
+    } else {
+        s.split('+').collect()
+    };
     let (key, mod_parts) = parts.split_last().ok_or("empty key")?;
     let mut mods = Mods::default();
     for m in mod_parts {
@@ -126,7 +143,11 @@ pub fn parse_binding(s: &str) -> Result<Binding, String> {
             "ctrl" => mods.ctrl = true,
             "alt" => mods.alt = true,
             "shift" => mods.shift = true,
-            other => return Err(format!("unknown modifier `{other}` in `{s}` (ctrl, alt, shift)")),
+            other => {
+                return Err(format!(
+                    "unknown modifier `{other}` in `{s}` (ctrl, alt, shift)"
+                ));
+            }
         }
     }
     let mouse = match *key {
@@ -158,9 +179,13 @@ pub fn parse_binding(s: &str) -> Result<Binding, String> {
         "space" => KeyCode::Char(' '),
         "plus" => KeyCode::Char('+'),
         "minus" => KeyCode::Char('-'),
-        n if n.len() == 4 && n.starts_with("num") && n.as_bytes()[3].is_ascii_digit() => KeyCode::Char(n.as_bytes()[3] as char),
+        n if n.len() == 4 && n.starts_with("num") && n.as_bytes()[3].is_ascii_digit() => {
+            KeyCode::Char(n.as_bytes()[3] as char)
+        }
         f if f.len() >= 2 && f.starts_with('f') && f[1..].chars().all(|c| c.is_ascii_digit()) => {
-            let n: u8 = f[1..].parse().map_err(|_| format!("bad function key `{s}`"))?;
+            let n: u8 = f[1..]
+                .parse()
+                .map_err(|_| format!("bad function key `{s}`"))?;
             if !(1..=24).contains(&n) {
                 return Err(format!("bad function key `{s}`"));
             }
@@ -207,7 +232,9 @@ impl fmt::Display for Binding {
                 mods(f, md)?;
                 match code {
                     KeyCode::Char(' ') => f.write_str("Space"),
-                    KeyCode::Char(c) if md.ctrl || md.alt => write!(f, "{}", c.to_ascii_uppercase()),
+                    KeyCode::Char(c) if md.ctrl || md.alt => {
+                        write!(f, "{}", c.to_ascii_uppercase())
+                    }
                     KeyCode::Char(c) => write!(f, "{c}"),
                     KeyCode::F(n) => write!(f, "F{n}"),
                     KeyCode::PageUp => f.write_str("PgUp"),
@@ -222,8 +249,22 @@ impl fmt::Display for Binding {
 
 /// Built-in actions that may be bound to keys (spec §6, §9).
 pub const KEY_ACTIONS: &[&str] = &[
-    "quit", "back", "close", "confirm", "up", "down", "left", "right", "page_up", "page_down", "home", "end",
-    "next_area", "prev_area", "refresh", "select",
+    "quit",
+    "back",
+    "close",
+    "confirm",
+    "up",
+    "down",
+    "left",
+    "right",
+    "page_up",
+    "page_down",
+    "home",
+    "end",
+    "next_area",
+    "prev_area",
+    "refresh",
+    "select",
 ];
 
 /// RLML names accepted for Termplate's cursor actions.
@@ -305,10 +346,16 @@ pub struct StackEntry {
 
 impl StackEntry {
     pub fn modal(name: &str) -> Self {
-        StackEntry { name: name.to_string(), passthrough: false }
+        StackEntry {
+            name: name.to_string(),
+            passthrough: false,
+        }
     }
     pub fn passthrough(name: &str) -> Self {
-        StackEntry { name: name.to_string(), passthrough: true }
+        StackEntry {
+            name: name.to_string(),
+            passthrough: true,
+        }
     }
 }
 
@@ -323,8 +370,14 @@ impl Keymap {
     pub fn with_defaults() -> Self {
         let mut km = Keymap::default();
         for (ctx, action, keys) in DEFAULT_KEYS {
-            let bindings = keys.iter().map(|k| parse_binding(k).expect("valid default key")).collect();
-            km.contexts.entry(ctx.to_string()).or_default().push((action.to_string(), bindings));
+            let bindings = keys
+                .iter()
+                .map(|k| parse_binding(k).expect("valid default key"))
+                .collect();
+            km.contexts
+                .entry(ctx.to_string())
+                .or_default()
+                .push((action.to_string(), bindings));
         }
         km
     }
@@ -349,10 +402,19 @@ impl Keymap {
             let keys: Vec<Binding> = [format!("alt+{n}"), format!("f{n}")]
                 .iter()
                 .map(|k| parse_binding(k).expect("valid default key"))
-                .filter(|b| !self.contexts.values().flatten().any(|(_, bs)| bs.contains(b)))
+                .filter(|b| {
+                    !self
+                        .contexts
+                        .values()
+                        .flatten()
+                        .any(|(_, bs)| bs.contains(b))
+                })
                 .collect();
             if !keys.is_empty() {
-                self.contexts.entry("ALWAYS".to_string()).or_default().push((action, keys));
+                self.contexts
+                    .entry("ALWAYS".to_string())
+                    .or_default()
+                    .push((action, keys));
             }
         }
     }
@@ -373,7 +435,9 @@ impl Keymap {
 
     fn find(&self, ctx: &str, input: &Binding) -> Option<&str> {
         let list = self.contexts.get(ctx)?;
-        list.iter().find(|(_, bs)| bs.contains(input)).map(|(a, _)| a.as_str())
+        list.iter()
+            .find(|(_, bs)| bs.contains(input))
+            .map(|(a, _)| a.as_str())
     }
 
     /// Finds the action for `input`; `stack` is ordered bottom first.
@@ -395,12 +459,21 @@ impl Keymap {
     /// The first binding of `action`, searched from the top of the stack
     /// down and then in `ALWAYS` (for `{^action}`, M 7.3).
     pub fn binding_for(&self, stack: &[StackEntry], action: &str) -> Option<&Binding> {
-        let names = stack.iter().rev().map(|e| e.name.as_str()).filter(|n| *n != "ALWAYS").chain(std::iter::once("ALWAYS"));
+        let names = stack
+            .iter()
+            .rev()
+            .map(|e| e.name.as_str())
+            .filter(|n| *n != "ALWAYS")
+            .chain(std::iter::once("ALWAYS"));
         for ctx in names {
-            if let Some((_, bs)) = self.contexts.get(ctx).and_then(|l| l.iter().find(|(a, _)| a == action))
-                && let Some(b) = bs.first() {
-                    return Some(b);
-                }
+            if let Some((_, bs)) = self
+                .contexts
+                .get(ctx)
+                .and_then(|l| l.iter().find(|(a, _)| a == action))
+                && let Some(b) = bs.first()
+            {
+                return Some(b);
+            }
         }
         None
     }
@@ -414,7 +487,9 @@ impl Keymap {
     /// Keys bound in `ALWAYS` that are also bound in another context: the
     /// other binding can never fire (RLML warns about this).
     pub fn always_shadowing(&self) -> Vec<(String, Binding)> {
-        let Some(always) = self.contexts.get("ALWAYS") else { return vec![] };
+        let Some(always) = self.contexts.get("ALWAYS") else {
+            return vec![];
+        };
         let mut out = Vec::new();
         for (ctx, list) in self.contexts.iter().filter(|(c, _)| *c != "ALWAYS") {
             for (_, bs) in list {
@@ -438,7 +513,10 @@ mod tests {
     use super::*;
 
     fn ctrl() -> Mods {
-        Mods { ctrl: true, ..Default::default() }
+        Mods {
+            ctrl: true,
+            ..Default::default()
+        }
     }
 
     fn b(s: &str) -> Binding {
@@ -447,14 +525,32 @@ mod tests {
 
     #[test]
     fn parse_named_and_modified_keys() {
-        assert_eq!(parse_binding("ctrl+q"), Ok(Binding::Key(KeyCode::Char('q'), ctrl())));
-        assert_eq!(parse_binding("enter"), Ok(Binding::Key(KeyCode::Enter, Mods::default())));
-        assert_eq!(parse_binding("space"), Ok(Binding::Key(KeyCode::Char(' '), Mods::default())));
-        assert_eq!(parse_binding("f5"), Ok(Binding::Key(KeyCode::F(5), Mods::default())));
+        assert_eq!(
+            parse_binding("ctrl+q"),
+            Ok(Binding::Key(KeyCode::Char('q'), ctrl()))
+        );
+        assert_eq!(
+            parse_binding("enter"),
+            Ok(Binding::Key(KeyCode::Enter, Mods::default()))
+        );
+        assert_eq!(
+            parse_binding("space"),
+            Ok(Binding::Key(KeyCode::Char(' '), Mods::default()))
+        );
+        assert_eq!(
+            parse_binding("f5"),
+            Ok(Binding::Key(KeyCode::F(5), Mods::default()))
+        );
         assert_eq!(b("plus"), Binding::Key(KeyCode::Char('+'), Mods::default()));
-        assert_eq!(b("minus"), Binding::Key(KeyCode::Char('-'), Mods::default()));
+        assert_eq!(
+            b("minus"),
+            Binding::Key(KeyCode::Char('-'), Mods::default())
+        );
         assert_eq!(b("num8"), b("8"));
-        assert_eq!(b("shift+tab"), Binding::Key(KeyCode::BackTab, Mods::default()));
+        assert_eq!(
+            b("shift+tab"),
+            Binding::Key(KeyCode::BackTab, Mods::default())
+        );
     }
 
     #[test]
@@ -468,10 +564,46 @@ mod tests {
     fn shifted_characters_normalize() {
         assert_eq!(b("shift+b"), b("B"));
         assert_ne!(b("b"), b("B"));
-        assert_eq!(Binding::key(KeyCode::Char('B'), Mods { shift: true, ..Default::default() }), b("B"));
-        assert_eq!(Binding::key(KeyCode::Char('?'), Mods { shift: true, ..Default::default() }), b("?"));
-        assert_eq!(Binding::key(KeyCode::Char('#'), Mods { shift: true, ..Default::default() }), b("#"));
-        assert_eq!(Binding::key(KeyCode::Tab, Mods { shift: true, ..Default::default() }), b("shift+tab"));
+        assert_eq!(
+            Binding::key(
+                KeyCode::Char('B'),
+                Mods {
+                    shift: true,
+                    ..Default::default()
+                }
+            ),
+            b("B")
+        );
+        assert_eq!(
+            Binding::key(
+                KeyCode::Char('?'),
+                Mods {
+                    shift: true,
+                    ..Default::default()
+                }
+            ),
+            b("?")
+        );
+        assert_eq!(
+            Binding::key(
+                KeyCode::Char('#'),
+                Mods {
+                    shift: true,
+                    ..Default::default()
+                }
+            ),
+            b("#")
+        );
+        assert_eq!(
+            Binding::key(
+                KeyCode::Tab,
+                Mods {
+                    shift: true,
+                    ..Default::default()
+                }
+            ),
+            b("shift+tab")
+        );
     }
 
     #[test]
@@ -479,7 +611,16 @@ mod tests {
         assert_eq!(b("click"), Binding::mouse(Mouse::Click));
         assert_eq!(b("mclick"), Binding::mouse(Mouse::MiddleClick));
         assert_eq!(b("wheel.down"), Binding::mouse(Mouse::WheelDown));
-        assert_eq!(b("shift+click"), Binding::Mouse(Mouse::Click, Mods { shift: true, ..Default::default() }));
+        assert_eq!(
+            b("shift+click"),
+            Binding::Mouse(
+                Mouse::Click,
+                Mods {
+                    shift: true,
+                    ..Default::default()
+                }
+            )
+        );
         assert!(parse_binding("wheel_up").is_err());
     }
 
@@ -492,7 +633,24 @@ mod tests {
 
     #[test]
     fn names_read_back() {
-        for s in ["1", "q", "Q", "?", "enter", "esc", "ctrl+q", "alt+shift+left", "shift+tab", "f5", "space", "plus", "minus", "pageup", "click", "ctrl+wheel.up"] {
+        for s in [
+            "1",
+            "q",
+            "Q",
+            "?",
+            "enter",
+            "esc",
+            "ctrl+q",
+            "alt+shift+left",
+            "shift+tab",
+            "f5",
+            "space",
+            "plus",
+            "minus",
+            "pageup",
+            "click",
+            "ctrl+wheel.up",
+        ] {
             assert_eq!(b(s).name(), s, "{s}");
         }
         assert_eq!(b("num7").name(), "7");
@@ -515,7 +673,10 @@ mod tests {
     fn always_wins_over_other_contexts() {
         let mut km = Keymap::with_defaults();
         km.bind("MENU", "back", vec![b("ctrl+q")]);
-        assert_eq!(km.lookup(&stack(&["MAIN", "MENU"]), &b("ctrl+q")), Some("quit"));
+        assert_eq!(
+            km.lookup(&stack(&["MAIN", "MENU"]), &b("ctrl+q")),
+            Some("quit")
+        );
         assert_eq!(km.always_shadowing(), [("MENU".to_string(), b("ctrl+q"))]);
     }
 
@@ -524,7 +685,11 @@ mod tests {
         let mut km = Keymap::with_defaults();
         km.bind("MAIN", "BACKUP", vec![b("b")]);
         assert_eq!(km.lookup(&stack(&["MAIN"]), &b("b")), Some("BACKUP"));
-        assert_eq!(km.lookup(&stack(&["MAIN", "MENU"]), &b("b")), None, "MENU is modal");
+        assert_eq!(
+            km.lookup(&stack(&["MAIN", "MENU"]), &b("b")),
+            None,
+            "MENU is modal"
+        );
         // an embedded area's context lets unbound keys through
         let s = vec![StackEntry::modal("MAIN"), StackEntry::passthrough("MENU")];
         assert_eq!(km.lookup(&s, &b("b")), Some("BACKUP"));
@@ -538,7 +703,11 @@ mod tests {
         assert_eq!(km.lookup(&stack(&["MENU", "POPUP"]), &b("j")), None);
         km.set_mode("POPUP", Mode::Passthrough);
         assert_eq!(km.lookup(&stack(&["MENU", "POPUP"]), &b("j")), Some("down"));
-        assert_eq!(km.lookup(&stack(&["MENU", "POPUP"]), &b("backspace")), Some("close"), "POPUP's own binding first");
+        assert_eq!(
+            km.lookup(&stack(&["MENU", "POPUP"]), &b("backspace")),
+            Some("close"),
+            "POPUP's own binding first"
+        );
     }
 
     #[test]
@@ -553,8 +722,18 @@ mod tests {
     #[test]
     fn binding_for_placeholder() {
         let km = Keymap::with_defaults();
-        assert_eq!(km.binding_for(&stack(&["MENU"]), "confirm").unwrap().to_string(), "Enter");
-        assert_eq!(km.binding_for(&stack(&["MENU"]), "quit").unwrap().to_string(), "Ctrl+Q");
+        assert_eq!(
+            km.binding_for(&stack(&["MENU"]), "confirm")
+                .unwrap()
+                .to_string(),
+            "Enter"
+        );
+        assert_eq!(
+            km.binding_for(&stack(&["MENU"]), "quit")
+                .unwrap()
+                .to_string(),
+            "Ctrl+Q"
+        );
         assert_eq!(km.any_binding_for("back").unwrap().to_string(), "Esc");
     }
 
@@ -575,9 +754,19 @@ mod tests {
         km.add_focus_defaults();
         let st = [StackEntry::modal("MAIN")];
         assert_eq!(km.lookup(&st, &parse_binding("f1").unwrap()), Some("HELP"));
-        assert_eq!(km.lookup(&st, &parse_binding("alt+1").unwrap()), Some("focus 1"));
-        assert_eq!(km.lookup(&st, &parse_binding("f2").unwrap()), Some("focus 2"));
-        assert_eq!(km.lookup(&st, &parse_binding("alt+3").unwrap()), None, "app binding of focus 3 replaces defaults");
+        assert_eq!(
+            km.lookup(&st, &parse_binding("alt+1").unwrap()),
+            Some("focus 1")
+        );
+        assert_eq!(
+            km.lookup(&st, &parse_binding("f2").unwrap()),
+            Some("focus 2")
+        );
+        assert_eq!(
+            km.lookup(&st, &parse_binding("alt+3").unwrap()),
+            None,
+            "app binding of focus 3 replaces defaults"
+        );
         assert!(km.always_shadowing().is_empty());
     }
 }

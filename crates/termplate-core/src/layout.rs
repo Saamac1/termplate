@@ -27,7 +27,6 @@ impl Rect {
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
     Columns,
@@ -97,20 +96,49 @@ fn build(drawing: &[String], every_cell: bool) -> Result<Grid, String> {
         }
     }
     let cuts = |len: usize, edges: Vec<usize>| -> Vec<usize> {
-        if every_cell { (0..=len).collect() } else { edges.into_iter().chain([0, len]).collect::<BTreeSet<_>>().into_iter().collect() }
+        if every_cell {
+            (0..=len).collect()
+        } else {
+            edges
+                .into_iter()
+                .chain([0, len])
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        }
     };
-    let xs = cuts(width, cells.values().flat_map(|r| [r.x, r.x + r.w]).collect());
-    let ys = cuts(height, cells.values().flat_map(|r| [r.y, r.y + r.h]).collect());
+    let xs = cuts(
+        width,
+        cells.values().flat_map(|r| [r.x, r.x + r.w]).collect(),
+    );
+    let ys = cuts(
+        height,
+        cells.values().flat_map(|r| [r.y, r.y + r.h]).collect(),
+    );
     let at = |cuts: &[usize], v: usize| cuts.iter().position(|&c| c == v).unwrap_or(0);
     let areas = cells
         .iter()
         .map(|(c, r)| {
             let (x, y) = (at(&xs, r.x), at(&ys, r.y));
-            (*c, Rect::new(x, y, at(&xs, r.x + r.w) - x, at(&ys, r.y + r.h) - y))
+            (
+                *c,
+                Rect::new(x, y, at(&xs, r.x + r.w) - x, at(&ys, r.y + r.h) - y),
+            )
         })
         .collect();
-    let tracks = |cuts: &[usize]| cuts.windows(2).map(|w| Track { size: None, weight: w[1] - w[0] }).collect();
-    Ok(Grid { areas, columns: tracks(&xs), rows: tracks(&ys) })
+    let tracks = |cuts: &[usize]| {
+        cuts.windows(2)
+            .map(|w| Track {
+                size: None,
+                weight: w[1] - w[0],
+            })
+            .collect()
+    };
+    Ok(Grid {
+        areas,
+        columns: tracks(&xs),
+        rows: tracks(&ys),
+    })
 }
 
 /// A written size (D 2.4): cells, or a percentage of the window. `*` or a
@@ -141,7 +169,9 @@ impl Dim {
 
     /// `20x10`, `24x*`.
     pub fn parse_pair(s: &str) -> Result<(Option<Dim>, Option<Dim>), String> {
-        let (w, h) = s.split_once('x').ok_or_else(|| format!("bad size `{s}` (WIDTHxHEIGHT, e.g. 20x10 or 24x*)"))?;
+        let (w, h) = s
+            .split_once('x')
+            .ok_or_else(|| format!("bad size `{s}` (WIDTHxHEIGHT, e.g. 20x10 or 24x*)"))?;
         Ok((Dim::parse(w)?, Dim::parse(h)?))
     }
 
@@ -193,7 +223,11 @@ impl Grid {
                     Some((*c, from, len, dim))
                 })
                 .collect();
-            let what = if axis == Axis::Columns { "widths" } else { "heights" };
+            let what = if axis == Axis::Columns {
+                "widths"
+            } else {
+                "heights"
+            };
             let tracks = match axis {
                 Axis::Columns => &mut self.columns,
                 Axis::Rows => &mut self.rows,
@@ -204,12 +238,23 @@ impl Grid {
     }
 }
 
-fn assign(tracks: &mut [Track], mut wanted: Vec<(char, usize, usize, Dim)>, what: &str) -> Result<(), String> {
+fn assign(
+    tracks: &mut [Track],
+    mut wanted: Vec<(char, usize, usize, Dim)>,
+    what: &str,
+) -> Result<(), String> {
     let mut owner: Vec<Option<char>> = vec![None; tracks.len()];
-    let free_in = |tracks: &[Track], from: usize, len: usize| tracks[from..from + len].iter().filter(|t| t.size.is_none()).count();
+    let free_in = |tracks: &[Track], from: usize, len: usize| {
+        tracks[from..from + len]
+            .iter()
+            .filter(|t| t.size.is_none())
+            .count()
+    };
     while !wanted.is_empty() {
         // the area with the fewest free tracks first
-        let i = (0..wanted.len()).min_by_key(|&i| free_in(tracks, wanted[i].1, wanted[i].2)).unwrap_or(0);
+        let i = (0..wanted.len())
+            .min_by_key(|&i| free_in(tracks, wanted[i].1, wanted[i].2))
+            .unwrap_or(0);
         let (c, from, len, dim) = wanted.remove(i);
         let percent = matches!(dim, Dim::Percent(_));
         let amount = |d: Dim| match d {
@@ -218,28 +263,53 @@ fn assign(tracks: &mut [Track], mut wanted: Vec<(char, usize, usize, Dim)>, what
         };
         let other = (from..from + len).find_map(|t| owner[t]).unwrap_or(c);
         let conflict = || format!("conflicting {what} for areas `{other}` and `{c}`");
-        let known: Vec<Dim> = tracks[from..from + len].iter().filter_map(|t| t.size).collect();
-        if known.iter().any(|d| matches!(d, Dim::Percent(_)) != percent) {
-            return Err(format!("{} for areas `{other}` and `{c}` mix cells and percentages", what));
+        let known: Vec<Dim> = tracks[from..from + len]
+            .iter()
+            .filter_map(|t| t.size)
+            .collect();
+        if known
+            .iter()
+            .any(|d| matches!(d, Dim::Percent(_)) != percent)
+        {
+            return Err(format!(
+                "{} for areas `{other}` and `{c}` mix cells and percentages",
+                what
+            ));
         }
         let used: usize = known.into_iter().map(amount).sum();
-        let free: Vec<usize> = (from..from + len).filter(|&t| tracks[t].size.is_none()).collect();
+        let free: Vec<usize> = (from..from + len)
+            .filter(|&t| tracks[t].size.is_none())
+            .collect();
         if free.is_empty() {
             if used != amount(dim) {
                 return Err(conflict());
             }
             continue;
         }
-        let rest = amount(dim).checked_sub(used).filter(|&r| r > 0).ok_or_else(conflict)?;
+        let rest = amount(dim)
+            .checked_sub(used)
+            .filter(|&r| r > 0)
+            .ok_or_else(conflict)?;
         let weight: usize = free.iter().map(|&t| tracks[t].weight).sum();
         let mut left = rest;
         for (k, &t) in free.iter().enumerate() {
-            let share = if k + 1 == free.len() { left } else { rest * tracks[t].weight / weight.max(1) };
+            let share = if k + 1 == free.len() {
+                left
+            } else {
+                rest * tracks[t].weight / weight.max(1)
+            };
             if share == 0 {
-                return Err(format!("area `{c}` ({dim}) is too small to share among its {} free tracks", free.len()));
+                return Err(format!(
+                    "area `{c}` ({dim}) is too small to share among its {} free tracks",
+                    free.len()
+                ));
             }
             left -= share;
-            tracks[t].size = Some(if percent { Dim::Percent(share.min(100) as u8) } else { Dim::Cells(share) });
+            tracks[t].size = Some(if percent {
+                Dim::Percent(share.min(100) as u8)
+            } else {
+                Dim::Cells(share)
+            });
             owner[t] = Some(c);
         }
     }
@@ -263,15 +333,28 @@ pub struct Solved {
 }
 
 impl Grid {
-    pub fn min_size(&self, sizes: &BTreeMap<char, AreaSize>, width: usize, height: usize) -> (usize, usize) {
-        (self.mins(Axis::Columns, sizes, width).iter().sum(), self.mins(Axis::Rows, sizes, height).iter().sum())
+    pub fn min_size(
+        &self,
+        sizes: &BTreeMap<char, AreaSize>,
+        width: usize,
+        height: usize,
+    ) -> (usize, usize) {
+        (
+            self.mins(Axis::Columns, sizes, width).iter().sum(),
+            self.mins(Axis::Rows, sizes, height).iter().sum(),
+        )
     }
 
     pub fn solve(&self, sizes: &BTreeMap<char, AreaSize>, width: usize, height: usize) -> Solved {
         let (min_width, min_height) = self.min_size(sizes, width, height);
         let cols = self.lengths(Axis::Columns, sizes, width);
         let rows = self.lengths(Axis::Rows, sizes, height);
-        let place = |lens: &[usize], from: usize, len: usize| (lens[..from].iter().sum::<usize>(), lens[from..from + len].iter().sum::<usize>());
+        let place = |lens: &[usize], from: usize, len: usize| {
+            (
+                lens[..from].iter().sum::<usize>(),
+                lens[from..from + len].iter().sum::<usize>(),
+            )
+        };
         let rects = self
             .areas
             .iter()
@@ -281,7 +364,12 @@ impl Grid {
                 (*c, Rect::new(x, y, w, h))
             })
             .collect();
-        Solved { rects, too_small: width < min_width || height < min_height, min_width, min_height }
+        Solved {
+            rects,
+            too_small: width < min_width || height < min_height,
+            min_width,
+            min_height,
+        }
     }
 
     /// Minimum length of each track: a sized track is its size; a filling
@@ -289,23 +377,35 @@ impl Grid {
     /// it (an area over several tracks grows the last filling one).
     fn mins(&self, axis: Axis, sizes: &BTreeMap<char, AreaSize>, total: usize) -> Vec<usize> {
         let tracks = self.tracks(axis);
-        let mut mins: Vec<usize> = tracks.iter().map(|t| t.size.map_or(t.weight, |d| d.resolve(total))).collect();
+        let mut mins: Vec<usize> = tracks
+            .iter()
+            .map(|t| t.size.map_or(t.weight, |d| d.resolve(total)))
+            .collect();
         let mut needs: Vec<(usize, usize, usize)> = self
             .areas
             .iter()
             .map(|(c, r)| {
                 let (from, len) = span(r, axis);
                 let s = sizes.get(c).copied().unwrap_or_default();
-                (from, len, if axis == Axis::Columns { s.min_width } else { s.min_height })
+                (
+                    from,
+                    len,
+                    if axis == Axis::Columns {
+                        s.min_width
+                    } else {
+                        s.min_height
+                    },
+                )
             })
             .collect();
         needs.sort_by_key(|n| n.1);
         for (from, len, need) in needs {
             let have: usize = mins[from..from + len].iter().sum();
             if have < need
-                && let Some(t) = (from..from + len).rev().find(|&t| tracks[t].size.is_none()) {
-                    mins[t] += need - have;
-                }
+                && let Some(t) = (from..from + len).rev().find(|&t| tracks[t].size.is_none())
+            {
+                mins[t] += need - have;
+            }
         }
         mins
     }
@@ -313,15 +413,21 @@ impl Grid {
     fn lengths(&self, axis: Axis, sizes: &BTreeMap<char, AreaSize>, total: usize) -> Vec<usize> {
         let tracks = self.tracks(axis);
         let mins = self.mins(axis, sizes, total);
-        let mut lens: Vec<usize> = tracks.iter().map(|t| t.size.map_or(0, |d| d.resolve(total))).collect();
-        let flex: Vec<usize> = (0..tracks.len()).filter(|&i| tracks[i].size.is_none()).collect();
+        let mut lens: Vec<usize> = tracks
+            .iter()
+            .map(|t| t.size.map_or(0, |d| d.resolve(total)))
+            .collect();
+        let flex: Vec<usize> = (0..tracks.len())
+            .filter(|&i| tracks[i].size.is_none())
+            .collect();
         let remaining = total.saturating_sub(lens.iter().sum());
         // Water-filling: share in proportion to drawing extent; a track
         // whose share would fall below its minimum is pinned to the minimum
         // and the others share the rest.
         let mut pinned = vec![false; tracks.len()];
         loop {
-            let rest = remaining.saturating_sub(flex.iter().filter(|&&i| pinned[i]).map(|&i| mins[i]).sum());
+            let rest = remaining
+                .saturating_sub(flex.iter().filter(|&&i| pinned[i]).map(|&i| mins[i]).sum());
             let free: Vec<usize> = flex.iter().copied().filter(|&i| !pinned[i]).collect();
             let weight: usize = free.iter().map(|&i| tracks[i].weight).sum();
             let mut changed = false;
@@ -350,7 +456,12 @@ impl Grid {
             lens[i] += total - sum;
         } else if sum > total {
             let mut excess = sum - total;
-            let order: Vec<usize> = flex.iter().rev().copied().chain((0..tracks.len()).rev()).collect();
+            let order: Vec<usize> = flex
+                .iter()
+                .rev()
+                .copied()
+                .chain((0..tracks.len()).rev())
+                .collect();
             for i in order {
                 let take = excess.min(lens[i]);
                 lens[i] -= take;
@@ -375,7 +486,9 @@ impl SizeCond {
         let mut terms = Vec::new();
         for chunk in words.split(|w| *w == "and") {
             let [dim, op, n] = chunk else {
-                return Err(format!("bad size condition `{s}` (expected e.g. `width < 80`)"));
+                return Err(format!(
+                    "bad size condition `{s}` (expected e.g. `width < 80`)"
+                ));
             };
             let is_width = match *dim {
                 "width" => true,
@@ -416,7 +529,10 @@ mod tests {
     /// A drawing with the written sizes of its areas.
     fn sized(lines: &[&str], list: &[(char, Option<usize>, Option<usize>)]) -> Grid {
         let mut g = analyze(&d(lines)).unwrap();
-        let dims = list.iter().map(|(c, w, h)| (*c, (w.map(Dim::Cells), h.map(Dim::Cells)))).collect();
+        let dims = list
+            .iter()
+            .map(|(c, w, h)| (*c, (w.map(Dim::Cells), h.map(Dim::Cells))))
+            .collect();
         g.set_sizes(&dims).unwrap();
         g
     }
@@ -438,7 +554,11 @@ mod tests {
     #[test]
     fn grid_form_has_a_track_per_cell() {
         let g = analyze_grid(&d(&["AA", "BB"])).unwrap();
-        assert_eq!(g.columns.len(), 2, "no area edge between the columns, still two tracks");
+        assert_eq!(
+            g.columns.len(),
+            2,
+            "no area edge between the columns, still two tracks"
+        );
         assert_eq!(g.areas[&'A'], Rect::new(0, 0, 2, 1));
     }
 
@@ -462,14 +582,21 @@ mod tests {
 
     #[test]
     fn ragged_or_spaced_drawings_rejected() {
-        assert!(analyze(&d(&["aa", "a"])).unwrap_err().contains("same width"));
+        assert!(
+            analyze(&d(&["aa", "a"]))
+                .unwrap_err()
+                .contains("same width")
+        );
         assert!(analyze(&d(&["a b"])).unwrap_err().contains("whitespace"));
         assert!(analyze(&[]).is_err());
     }
 
     #[test]
     fn solve_spec_example() {
-        let g = sized(&["sssmm", "sssmm", "lllll"], &[('s', Some(30), None), ('l', None, Some(6))]);
+        let g = sized(
+            &["sssmm", "sssmm", "lllll"],
+            &[('s', Some(30), None), ('l', None, Some(6))],
+        );
         let r = g.solve(&BTreeMap::new(), 100, 30);
         assert!(!r.too_small);
         assert_eq!(r.rects[&'s'], Rect::new(0, 0, 30, 24));
@@ -505,7 +632,13 @@ mod tests {
     fn content_minimum_is_respected() {
         let g = analyze(&d(&["aaaab"])).unwrap();
         let mut s = BTreeMap::new();
-        s.insert('b', AreaSize { min_width: 30, ..Default::default() });
+        s.insert(
+            'b',
+            AreaSize {
+                min_width: 30,
+                ..Default::default()
+            },
+        );
         let r = g.solve(&s, 50, 5);
         assert_eq!(r.rects[&'b'].w, 30);
         assert_eq!(r.rects[&'a'].w, 20);
@@ -514,7 +647,10 @@ mod tests {
 
     #[test]
     fn too_small_terminal_flagged_and_clipped() {
-        let g = sized(&["sssmm", "lllll"], &[('s', Some(30), None), ('l', None, Some(6))]);
+        let g = sized(
+            &["sssmm", "lllll"],
+            &[('s', Some(30), None), ('l', None, Some(6))],
+        );
         let r = g.solve(&BTreeMap::new(), 20, 5);
         assert!(r.too_small);
         assert_eq!(r.min_width, 32);
@@ -531,7 +667,10 @@ mod tests {
         assert!(Dim::parse("0").is_err());
         assert!(Dim::parse("150%").is_err());
         assert!(Dim::parse("wide").is_err());
-        assert_eq!(Dim::parse_pair("20x10"), Ok((Some(Dim::Cells(20)), Some(Dim::Cells(10)))));
+        assert_eq!(
+            Dim::parse_pair("20x10"),
+            Ok((Some(Dim::Cells(20)), Some(Dim::Cells(10))))
+        );
         assert_eq!(Dim::parse_pair("24x*"), Ok((Some(Dim::Cells(24)), None)));
         assert!(Dim::parse_pair("24").is_err());
         assert_eq!(Dim::Percent(25).resolve(120), 30);
@@ -547,19 +686,42 @@ mod tests {
         assert!(g.clone().set_sizes(&dims).is_ok());
         dims.insert('i', (Some(Dim::Cells(25)), None));
         let e = g.clone().set_sizes(&dims).unwrap_err();
-        assert!(e.contains("conflicting widths for areas `i` and `s`"), "{e}");
+        assert!(
+            e.contains("conflicting widths for areas `i` and `s`"),
+            "{e}"
+        );
         dims.insert('i', (Some(Dim::Percent(25)), None));
-        assert!(g.clone().set_sizes(&dims).unwrap_err().contains("mix cells and percentages"));
+        assert!(
+            g.clone()
+                .set_sizes(&dims)
+                .unwrap_err()
+                .contains("mix cells and percentages")
+        );
     }
 
     #[test]
     fn a_size_over_several_tracks_fills_the_free_ones() {
         // `t` is 40 wide over both columns; `a` fixes the first to 10
-        let g = sized(&["ab", "tt"], &[('a', Some(10), None), ('t', Some(40), None)]);
-        assert_eq!(g.columns, [track(Some(Dim::Cells(10)), 1), track(Some(Dim::Cells(30)), 1)]);
+        let g = sized(
+            &["ab", "tt"],
+            &[('a', Some(10), None), ('t', Some(40), None)],
+        );
+        assert_eq!(
+            g.columns,
+            [
+                track(Some(Dim::Cells(10)), 1),
+                track(Some(Dim::Cells(30)), 1)
+            ]
+        );
         // with no other sizes it is shared by drawing extent
         let g = sized(&["aaab", "tttt"], &[('t', Some(40), None)]);
-        assert_eq!(g.columns, [track(Some(Dim::Cells(30)), 3), track(Some(Dim::Cells(10)), 1)]);
+        assert_eq!(
+            g.columns,
+            [
+                track(Some(Dim::Cells(30)), 3),
+                track(Some(Dim::Cells(10)), 1)
+            ]
+        );
     }
 
     #[test]
@@ -567,7 +729,13 @@ mod tests {
         // `b` needs 30 columns: the column grows, and `d` under it too
         let g = analyze(&d(&["ab", "cd"])).unwrap();
         let mut s = BTreeMap::new();
-        s.insert('b', AreaSize { min_width: 30, ..Default::default() });
+        s.insert(
+            'b',
+            AreaSize {
+                min_width: 30,
+                ..Default::default()
+            },
+        );
         let r = g.solve(&s, 40, 4);
         assert_eq!((r.rects[&'b'].x, r.rects[&'d'].x), (10, 10));
         // an area over a sized and a filling column ends where they end

@@ -9,9 +9,9 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,7 +26,13 @@ pub trait CommandRunner {
     /// Starts `req` in the background: its output lines and then its end
     /// are sent to `events` as job `id`; setting `cancel` stops it. Returns
     /// false when this runner cannot run in the background.
-    fn spawn(&mut self, _req: &RunRequest, _id: JobId, _events: Sender<JobEvent>, _cancel: Arc<AtomicBool>) -> bool {
+    fn spawn(
+        &mut self,
+        _req: &RunRequest,
+        _id: JobId,
+        _events: Sender<JobEvent>,
+        _cancel: Arc<AtomicBool>,
+    ) -> bool {
         false
     }
 
@@ -59,9 +65,17 @@ pub struct ProcessRunner {
 impl CommandRunner for ProcessRunner {
     fn run(&mut self, req: &RunRequest) -> Outcome {
         if self.headless && (req.interactive || req.window.is_some()) {
-            let req = RunRequest { interactive: false, window: None, ..req.clone() };
+            let req = RunRequest {
+                interactive: false,
+                window: None,
+                ..req.clone()
+            };
             let out = run_captured(&req, self.kill_grace.unwrap_or(KILL_GRACE));
-            return Outcome { status: out.status, timed_out: out.timed_out, ..Default::default() };
+            return Outcome {
+                status: out.status,
+                timed_out: out.timed_out,
+                ..Default::default()
+            };
         }
         if let Some(kind) = req.window {
             let handover = self.handover.clone();
@@ -93,7 +107,13 @@ impl CommandRunner for ProcessRunner {
         Some(Box::new(self.clone()))
     }
 
-    fn spawn(&mut self, req: &RunRequest, id: JobId, events: Sender<JobEvent>, cancel: Arc<AtomicBool>) -> bool {
+    fn spawn(
+        &mut self,
+        req: &RunRequest,
+        id: JobId,
+        events: Sender<JobEvent>,
+        cancel: Arc<AtomicBool>,
+    ) -> bool {
         let grace = self.kill_grace.unwrap_or(KILL_GRACE);
         let req = req.clone();
         thread::spawn(move || {
@@ -132,14 +152,25 @@ impl Drop for TempPath {
 
 fn temp_name(suffix: &str) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-    std::env::temp_dir().join(format!("termplate-{}-{}-{nanos}{suffix}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)))
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!(
+        "termplate-{}-{}-{nanos}{suffix}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ))
 }
 
 /// A new file only we can read (mode 600) holding `content`.
 pub fn temp_file(content: &str) -> std::io::Result<TempPath> {
     let path = temp_name(".sh");
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
     let t = TempPath(path);
     f.write_all(content.as_bytes())?;
     Ok(t)
@@ -161,7 +192,8 @@ pub fn shell_of(req: &RunRequest) -> &str {
 fn command(req: &RunRequest) -> Result<(Command, Option<TempPath>), Outcome> {
     let mut cmd = Command::new(shell_of(req));
     let script = if req.script {
-        let f = temp_file(&req.cmdline).map_err(|e| failure(format!("cannot write the script file: {e}")))?;
+        let f = temp_file(&req.cmdline)
+            .map_err(|e| failure(format!("cannot write the script file: {e}")))?;
         cmd.arg(f.path());
         Some(f)
     } else {
@@ -180,11 +212,20 @@ fn command(req: &RunRequest) -> Result<(Command, Option<TempPath>), Outcome> {
 /// What a failed start reports: the command line, or the interpreter of a
 /// script.
 fn describe(req: &RunRequest) -> String {
-    if req.script { format!("{} script", shell_of(req)) } else { req.cmdline.clone() }
+    if req.script {
+        format!("{} script", shell_of(req))
+    } else {
+        req.cmdline.clone()
+    }
 }
 
 fn failure(msg: String) -> Outcome {
-    Outcome { status: 127, stdout: String::new(), stderr: msg, timed_out: false }
+    Outcome {
+        status: 127,
+        stdout: String::new(),
+        stderr: msg,
+        timed_out: false,
+    }
 }
 
 pub fn run_interactive(req: &RunRequest) -> Outcome {
@@ -193,12 +234,19 @@ pub fn run_interactive(req: &RunRequest) -> Outcome {
         Err(out) => return out,
     };
     // The command reads and writes the terminal directly.
-    if let Ok(tty) = std::fs::OpenOptions::new().read(true).write(true).open("/dev/tty")
-        && let (Ok(a), Ok(b), Ok(c)) = (tty.try_clone(), tty.try_clone(), tty.try_clone()) {
-            cmd.stdin(a).stdout(b).stderr(c);
-        }
+    if let Ok(tty) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        && let (Ok(a), Ok(b), Ok(c)) = (tty.try_clone(), tty.try_clone(), tty.try_clone())
+    {
+        cmd.stdin(a).stdout(b).stderr(c);
+    }
     match cmd.status() {
-        Ok(s) => Outcome { status: exit_code(s), ..Default::default() },
+        Ok(s) => Outcome {
+            status: exit_code(s),
+            ..Default::default()
+        },
         Err(e) => failure(format!("cannot run `{}`: {e}", describe(req))),
     }
 }
@@ -212,11 +260,17 @@ fn exit_code(s: std::process::ExitStatus) -> i32 {
 /// holds a script's temporary file until the command ends.
 fn spawn_child(req: &RunRequest) -> Result<(Child, Option<TempPath>), Outcome> {
     let (mut cmd, script) = command(req)?;
-    cmd.stdin(if req.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0);
-    let mut child = cmd.spawn().map_err(|e| failure(format!("cannot run `{}`: {e}", describe(req))))?;
+    cmd.stdin(if req.stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .process_group(0);
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| failure(format!("cannot run `{}`: {e}", describe(req))))?;
     if let (Some(mut sin), Some(data)) = (child.stdin.take(), req.stdin.clone()) {
         // Write from a thread so a command that does not read stdin cannot
         // block us; the pipe closes when the thread ends.
@@ -230,7 +284,12 @@ fn spawn_child(req: &RunRequest) -> Result<(Child, Option<TempPath>), Outcome> {
 /// Waits for `child`. The timeout or `cancel` sends SIGTERM to its group,
 /// and SIGKILL follows after `grace`. Returns the status and whether the
 /// timeout fired.
-fn wait_child(child: &mut Child, req: &RunRequest, grace: Duration, cancel: Option<&AtomicBool>) -> (i32, bool) {
+fn wait_child(
+    child: &mut Child,
+    req: &RunRequest,
+    grace: Duration,
+    cancel: Option<&AtomicBool>,
+) -> (i32, bool) {
     let pgid = child.id() as i32;
     let start = Instant::now();
     let mut timed_out = false;
@@ -275,22 +334,50 @@ pub fn run_captured(req: &RunRequest, grace: Duration) -> Outcome {
             String::from_utf8_lossy(&buf).into_owned()
         })
     };
-    let out_t = read_all(child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>));
-    let err_t = read_all(child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>));
+    let out_t = read_all(
+        child
+            .stdout
+            .take()
+            .map(|s| Box::new(s) as Box<dyn Read + Send>),
+    );
+    let err_t = read_all(
+        child
+            .stderr
+            .take()
+            .map(|s| Box::new(s) as Box<dyn Read + Send>),
+    );
     let (status, timed_out) = wait_child(&mut child, req, grace, None);
-    Outcome { status, stdout: out_t.join().unwrap_or_default(), stderr: err_t.join().unwrap_or_default(), timed_out }
+    Outcome {
+        status,
+        stdout: out_t.join().unwrap_or_default(),
+        stderr: err_t.join().unwrap_or_default(),
+        timed_out,
+    }
 }
 
 /// Runs `req`, sending each output line to `events` as it arrives. The
 /// returned outcome has no output; it all went out as lines.
-pub fn run_streaming(req: &RunRequest, grace: Duration, id: JobId, events: &Sender<JobEvent>, cancel: &AtomicBool) -> Outcome {
+pub fn run_streaming(
+    req: &RunRequest,
+    grace: Duration,
+    id: JobId,
+    events: &Sender<JobEvent>,
+    cancel: &AtomicBool,
+) -> Outcome {
     let (mut child, _script) = match spawn_child(req) {
         Ok(c) => c,
         Err(out) => {
             for l in out.stderr.lines() {
-                let _ = events.send(JobEvent::Line { job: id, text: l.to_string(), stderr: true });
+                let _ = events.send(JobEvent::Line {
+                    job: id,
+                    text: l.to_string(),
+                    stderr: true,
+                });
             }
-            return Outcome { stderr: String::new(), ..out };
+            return Outcome {
+                stderr: String::new(),
+                ..out
+            };
         }
     };
     let lines = |r: Option<Box<dyn Read + Send>>, stderr: bool| {
@@ -302,19 +389,42 @@ pub fn run_streaming(req: &RunRequest, grace: Duration, id: JobId, events: &Send
             while matches!(r.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
                 let text = String::from_utf8_lossy(&buf);
                 let text = text.trim_end_matches(['\n', '\r']).to_string();
-                if events.send(JobEvent::Line { job: id, text, stderr }).is_err() {
+                if events
+                    .send(JobEvent::Line {
+                        job: id,
+                        text,
+                        stderr,
+                    })
+                    .is_err()
+                {
                     return;
                 }
                 buf.clear();
             }
         })
     };
-    let out_t = lines(child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>), false);
-    let err_t = lines(child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>), true);
+    let out_t = lines(
+        child
+            .stdout
+            .take()
+            .map(|s| Box::new(s) as Box<dyn Read + Send>),
+        false,
+    );
+    let err_t = lines(
+        child
+            .stderr
+            .take()
+            .map(|s| Box::new(s) as Box<dyn Read + Send>),
+        true,
+    );
     let (status, timed_out) = wait_child(&mut child, req, grace, Some(cancel));
     let _ = out_t.join();
     let _ = err_t.join();
-    Outcome { status, timed_out, ..Default::default() }
+    Outcome {
+        status,
+        timed_out,
+        ..Default::default()
+    }
 }
 
 fn signal_group(pgid: i32, sig: i32) {
@@ -330,7 +440,10 @@ mod tests {
     use super::*;
 
     fn req(cmd: &str) -> RunRequest {
-        RunRequest { cmdline: cmd.into(), ..Default::default() }
+        RunRequest {
+            cmdline: cmd.into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -408,7 +521,9 @@ mod tests {
 
     #[test]
     fn scripts_run_from_a_private_file_that_is_removed() {
-        let mut r = req("# a comment\nprintf '%s %s\\n' \"$X\" \"$0\"\nls -l \"$0\" | cut -c1-10\nread -r line; echo \"$line\"\n");
+        let mut r = req(
+            "# a comment\nprintf '%s %s\\n' \"$X\" \"$0\"\nls -l \"$0\" | cut -c1-10\nread -r line; echo \"$line\"\n",
+        );
         r.script = true;
         r.env.push(("X".into(), "x".into()));
         r.stdin = Some("from stdin\n".into());
@@ -424,11 +539,18 @@ mod tests {
 
     #[test]
     fn headless_runs_interactive_and_window_commands_captured() {
-        let mut runner = ProcessRunner { headless: true, ..Default::default() };
+        let mut runner = ProcessRunner {
+            headless: true,
+            ..Default::default()
+        };
         let mut r = req("echo hidden; test -t 0 && exit 9; exit 3");
         r.interactive = true;
         let out = runner.run(&r);
-        assert_eq!((out.status, out.stdout.as_str()), (3, ""), "no terminal, output dropped");
+        assert_eq!(
+            (out.status, out.stdout.as_str()),
+            (3, ""),
+            "no terminal, output dropped"
+        );
         r.interactive = false;
         r.window = Some(termplate_core::Window::Popup);
         assert_eq!(runner.run(&r).status, 3, "no window is opened");
@@ -459,7 +581,14 @@ mod tests {
         assert!(runner.spawn(&req("echo a; echo b >&2; printf c; exit 4"), 7, tx, cancel));
         let (mut lines, out) = collect(&rx);
         lines.sort();
-        assert_eq!(lines, [("a".to_string(), false), ("b".to_string(), true), ("c".to_string(), false)]);
+        assert_eq!(
+            lines,
+            [
+                ("a".to_string(), false),
+                ("b".to_string(), true),
+                ("c".to_string(), false)
+            ]
+        );
         assert_eq!(out.status, 4);
         assert!(out.stdout.is_empty());
     }
@@ -467,11 +596,17 @@ mod tests {
     #[test]
     fn spawn_does_not_block_and_can_be_cancelled() {
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut runner = ProcessRunner { kill_grace: Some(Duration::from_millis(200)), ..Default::default() };
+        let mut runner = ProcessRunner {
+            kill_grace: Some(Duration::from_millis(200)),
+            ..Default::default()
+        };
         let cancel = Arc::new(AtomicBool::new(false));
         let t = Instant::now();
         assert!(runner.spawn(&req("echo started; sleep 5"), 1, tx, cancel.clone()));
-        assert!(t.elapsed() < Duration::from_millis(500), "spawn returns at once");
+        assert!(
+            t.elapsed() < Duration::from_millis(500),
+            "spawn returns at once"
+        );
         match rx.recv_timeout(Duration::from_secs(2)).unwrap() {
             JobEvent::Line { text, .. } => assert_eq!(text, "started"),
             e => panic!("{e:?}"),
@@ -499,7 +634,10 @@ mod tests {
         use std::sync::Mutex;
         let calls = Arc::new(Mutex::new(Vec::new()));
         let c2 = calls.clone();
-        let mut runner = ProcessRunner { handover: Some(Arc::new(move |b| c2.lock().unwrap().push(b))), ..Default::default() };
+        let mut runner = ProcessRunner {
+            handover: Some(Arc::new(move |b| c2.lock().unwrap().push(b))),
+            ..Default::default()
+        };
         let mut r = req("true");
         r.interactive = true;
         let out = runner.run(&r);

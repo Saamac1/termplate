@@ -47,7 +47,9 @@ touch .installing
 trap 'rm -f .installing; [ "$(cat .state)" = installed ] || echo stopped > .state' EXIT
 trap 'exit 143' TERM
 
-mapfile -t parts <<< "$PARTS"
+# one part per line; `mapfile` is not in the bash 3.2 of macOS
+parts=()
+while IFS= read -r part; do parts+=("$part"); done <<< "$PARTS"
 total=${#parts[@]}
 printf '\e[1mInstalling %s (%s) for %s into %s\e[0m\n' "$EDITION" "$THEME" "$NAME" "$TARGET"
 n=0

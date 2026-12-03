@@ -11,10 +11,13 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 
 use crossterm::event::{
-    DisableMouseCapture, EnableMouseCapture, Event as CEvent, KeyCode as CKey, KeyEventKind, KeyModifiers, MouseButton,
-    MouseEventKind,
+    DisableMouseCapture, EnableMouseCapture, Event as CEvent, KeyCode as CKey, KeyEventKind,
+    KeyModifiers, MouseButton, MouseEventKind,
 };
-use crossterm::style::{Attribute, Color as CColor, Print, ResetColor, SetAttribute, SetBackgroundColor, SetForegroundColor};
+use crossterm::style::{
+    Attribute, Color as CColor, Print, ResetColor, SetAttribute, SetBackgroundColor,
+    SetForegroundColor,
+};
 use crossterm::{cursor, queue, terminal};
 use termplate_core::engine::InputEvent;
 use termplate_core::frame::Frame;
@@ -61,7 +64,13 @@ pub struct Screen<W: Write> {
 
 impl<W: Write> Screen<W> {
     pub fn new(out: W, sheet: StyleSheet, no_color: bool) -> Self {
-        Screen { out, sheet, no_color, prev: None, repaint: false }
+        Screen {
+            out,
+            sheet,
+            no_color,
+            prev: None,
+            repaint: false,
+        }
     }
 
     /// Forces a full redraw on the next [`Screen::draw`].
@@ -82,11 +91,21 @@ impl<W: Write> Screen<W> {
         if let Some(own) = cell.style {
             style = style.over(own);
         }
-        (cell.ch, if self.no_color { style.without_colors() } else { style })
+        (
+            cell.ch,
+            if self.no_color {
+                style.without_colors()
+            } else {
+                style
+            },
+        )
     }
 
     pub fn draw(&mut self, frame: &Frame) -> io::Result<()> {
-        let full = self.prev.as_ref().is_none_or(|p| p.width != frame.width || p.height != frame.height);
+        let full = self
+            .prev
+            .as_ref()
+            .is_none_or(|p| p.width != frame.width || p.height != frame.height);
         let all = || (0..frame.height).flat_map(|y| (0..frame.width).map(move |x| (x, y)));
         queue!(self.out, terminal::BeginSynchronizedUpdate)?;
         let changed: Vec<(usize, usize)> = match (&self.prev, full) {
@@ -95,12 +114,22 @@ impl<W: Write> Screen<W> {
             (Some(prev), false) => (0..frame.height)
                 .flat_map(|y| (0..frame.width).map(move |x| (x, y)))
                 .filter(|&(x, y)| match (frame.get(x, y), prev.get(x, y)) {
-                    (Some(a), Some(b)) => a.ch != b.ch || a.role != b.role || a.style != b.style || frame.area_of(a) != prev.area_of(b),
+                    (Some(a), Some(b)) => {
+                        a.ch != b.ch
+                            || a.role != b.role
+                            || a.style != b.style
+                            || frame.area_of(a) != prev.area_of(b)
+                    }
                     _ => true,
                 })
                 .collect(),
             _ => {
-                queue!(self.out, ResetColor, SetAttribute(Attribute::Reset), terminal::Clear(terminal::ClearType::All))?;
+                queue!(
+                    self.out,
+                    ResetColor,
+                    SetAttribute(Attribute::Reset),
+                    terminal::Clear(terminal::ClearType::All)
+                )?;
                 self.repaint = false;
                 all().collect()
             }
@@ -167,7 +196,13 @@ fn enter(out: &mut impl Write, mouse: bool) -> io::Result<()> {
 /// Restores the terminal. Safe to call more than once.
 pub fn restore() {
     if let Ok(mut tty) = open_tty() {
-        let _ = queue!(tty, DisableMouseCapture, ResetColor, cursor::Show, terminal::LeaveAlternateScreen);
+        let _ = queue!(
+            tty,
+            DisableMouseCapture,
+            ResetColor,
+            cursor::Show,
+            terminal::LeaveAlternateScreen
+        );
         let _ = tty.flush();
     }
     let _ = terminal::disable_raw_mode();
@@ -217,15 +252,29 @@ impl Drop for TtyGuard {
 /// back to `COLUMNS`/`LINES`, then 80×24.
 pub fn terminal_size() -> (usize, usize) {
     let env = |k: &str| std::env::var(k).ok();
-    size_or_fallback(terminal::size().ok(), env("COLUMNS").as_deref(), env("LINES").as_deref())
+    size_or_fallback(
+        terminal::size().ok(),
+        env("COLUMNS").as_deref(),
+        env("LINES").as_deref(),
+    )
 }
 
-pub fn size_or_fallback(size: Option<(u16, u16)>, columns: Option<&str>, lines: Option<&str>) -> (usize, usize) {
+pub fn size_or_fallback(
+    size: Option<(u16, u16)>,
+    columns: Option<&str>,
+    lines: Option<&str>,
+) -> (usize, usize) {
     match size {
         Some((w, h)) if w > 0 && h > 0 => (w as usize, h as usize),
         _ => (
-            columns.and_then(|c| c.parse().ok()).filter(|&c: &usize| c > 0).unwrap_or(80),
-            lines.and_then(|l| l.parse().ok()).filter(|&l: &usize| l > 0).unwrap_or(24),
+            columns
+                .and_then(|c| c.parse().ok())
+                .filter(|&c: &usize| c > 0)
+                .unwrap_or(80),
+            lines
+                .and_then(|l| l.parse().ok())
+                .filter(|&l: &usize| l > 0)
+                .unwrap_or(24),
         ),
     }
 }
@@ -254,12 +303,18 @@ fn map_key(code: CKey) -> Option<KeyCode> {
 }
 
 fn mods_of(m: KeyModifiers) -> Mods {
-    Mods { ctrl: m.contains(KeyModifiers::CONTROL), alt: m.contains(KeyModifiers::ALT), shift: m.contains(KeyModifiers::SHIFT) }
+    Mods {
+        ctrl: m.contains(KeyModifiers::CONTROL),
+        alt: m.contains(KeyModifiers::ALT),
+        shift: m.contains(KeyModifiers::SHIFT),
+    }
 }
 
 pub fn map_event(ev: CEvent) -> Option<InputEvent> {
     match ev {
-        CEvent::Key(k) if k.kind != KeyEventKind::Release => Some(InputEvent::Key(map_key(k.code)?, mods_of(k.modifiers))),
+        CEvent::Key(k) if k.kind != KeyEventKind::Release => {
+            Some(InputEvent::Key(map_key(k.code)?, mods_of(k.modifiers)))
+        }
         CEvent::Mouse(m) => {
             let (x, y) = (m.column as usize, m.row as usize);
             let kind = match m.kind {
@@ -271,7 +326,11 @@ pub fn map_event(ev: CEvent) -> Option<InputEvent> {
                 MouseEventKind::Moved => return Some(InputEvent::MouseMove { x, y }),
                 _ => return None,
             };
-            Some(InputEvent::Mouse { binding: Binding::Mouse(kind, mods_of(m.modifiers)), x, y })
+            Some(InputEvent::Mouse {
+                binding: Binding::Mouse(kind, mods_of(m.modifiers)),
+                x,
+                y,
+            })
         }
         CEvent::Resize(w, h) => Some(InputEvent::Resize(w as usize, h as usize)),
         _ => None,
@@ -286,7 +345,10 @@ mod tests {
 
     #[test]
     fn colors_map_to_crossterm() {
-        assert_eq!(to_crossterm(Color::Rgb(1, 2, 3)), CColor::Rgb { r: 1, g: 2, b: 3 });
+        assert_eq!(
+            to_crossterm(Color::Rgb(1, 2, 3)),
+            CColor::Rgb { r: 1, g: 2, b: 3 }
+        );
         assert_eq!(to_crossterm(Color::DarkGrey), CColor::DarkGrey);
         assert_eq!(to_crossterm(Color::Reset), CColor::Reset);
     }
@@ -300,8 +362,14 @@ mod tests {
 
     #[test]
     fn size_fallbacks() {
-        assert_eq!(size_or_fallback(Some((120, 40)), Some("10"), Some("10")), (120, 40));
-        assert_eq!(size_or_fallback(Some((0, 0)), Some("100"), Some("30")), (100, 30));
+        assert_eq!(
+            size_or_fallback(Some((120, 40)), Some("10"), Some("10")),
+            (120, 40)
+        );
+        assert_eq!(
+            size_or_fallback(Some((0, 0)), Some("100"), Some("30")),
+            (100, 30)
+        );
         assert_eq!(size_or_fallback(None, None, Some("x")), (80, 24));
     }
 
@@ -325,7 +393,10 @@ mod tests {
         f.put(4, 1, 'x', Role::Normal);
         s.draw(&f).unwrap();
         let third = text(&s.out);
-        assert!(third.contains("\x1b[2;5H"), "moves to the changed cell: {third:?}");
+        assert!(
+            third.contains("\x1b[2;5H"),
+            "moves to the changed cell: {third:?}"
+        );
         assert!(!third.contains("hello"));
     }
 
@@ -389,7 +460,14 @@ mod tests {
     #[test]
     fn cell_styles_go_over_the_role_and_obey_no_color() {
         use termplate_core::style::Attrs;
-        let red = Style { fg: Some(Color::Ansi(196)), attrs: Attrs { bold: true, ..Default::default() }, ..Default::default() };
+        let red = Style {
+            fg: Some(Color::Ansi(196)),
+            attrs: Attrs {
+                bold: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         let mut f = Frame::new(3, 1);
         f.styled_text(0, 0, 3, "ab", Role::Normal, &[red, Style::default()]);
         let mut s = Screen::new(Vec::new(), StyleSheet::default(), false);
@@ -400,7 +478,10 @@ mod tests {
         let mut s = Screen::new(Vec::new(), StyleSheet::default(), true);
         s.draw(&f).unwrap();
         let out = text(&s.out);
-        assert!(!out.contains("\x1b[38;"), "NO_COLOR drops kept colors: {out:?}");
+        assert!(
+            !out.contains("\x1b[38;"),
+            "NO_COLOR drops kept colors: {out:?}"
+        );
         assert!(out.contains("\x1b[1m"));
     }
 
@@ -414,31 +495,92 @@ mod tests {
     }
 
     fn key(code: CKey, mods: KeyModifiers) -> CEvent {
-        CEvent::Key(KeyEvent { code, modifiers: mods, kind: KeyEventKind::Press, state: KeyEventState::NONE })
+        CEvent::Key(KeyEvent {
+            code,
+            modifiers: mods,
+            kind: KeyEventKind::Press,
+            state: KeyEventState::NONE,
+        })
     }
 
     #[test]
     fn keys_map() {
-        assert_eq!(map_event(key(CKey::Char('q'), KeyModifiers::CONTROL)), Some(InputEvent::Key(KeyCode::Char('q'), Mods { ctrl: true, ..Default::default() })));
-        assert_eq!(map_event(key(CKey::Enter, KeyModifiers::NONE)), Some(InputEvent::key(KeyCode::Enter)));
+        assert_eq!(
+            map_event(key(CKey::Char('q'), KeyModifiers::CONTROL)),
+            Some(InputEvent::Key(
+                KeyCode::Char('q'),
+                Mods {
+                    ctrl: true,
+                    ..Default::default()
+                }
+            ))
+        );
+        assert_eq!(
+            map_event(key(CKey::Enter, KeyModifiers::NONE)),
+            Some(InputEvent::key(KeyCode::Enter))
+        );
         assert_eq!(map_event(key(CKey::CapsLock, KeyModifiers::NONE)), None);
-        let release = CEvent::Key(KeyEvent { code: CKey::Enter, modifiers: KeyModifiers::NONE, kind: KeyEventKind::Release, state: KeyEventState::NONE });
+        let release = CEvent::Key(KeyEvent {
+            code: CKey::Enter,
+            modifiers: KeyModifiers::NONE,
+            kind: KeyEventKind::Release,
+            state: KeyEventState::NONE,
+        });
         assert_eq!(map_event(release), None);
     }
 
     #[test]
     fn mouse_and_resize_map() {
-        let m = |kind, mods| CEvent::Mouse(MouseEvent { kind, column: 3, row: 4, modifiers: mods });
-        assert_eq!(map_event(m(MouseEventKind::Down(MouseButton::Left), KeyModifiers::NONE)), Some(InputEvent::click(3, 4)));
+        let m = |kind, mods| {
+            CEvent::Mouse(MouseEvent {
+                kind,
+                column: 3,
+                row: 4,
+                modifiers: mods,
+            })
+        };
         assert_eq!(
-            map_event(m(MouseEventKind::Down(MouseButton::Left), KeyModifiers::SHIFT)),
-            Some(InputEvent::Mouse { binding: Binding::Mouse(Mouse::Click, Mods { shift: true, ..Default::default() }), x: 3, y: 4 })
+            map_event(m(
+                MouseEventKind::Down(MouseButton::Left),
+                KeyModifiers::NONE
+            )),
+            Some(InputEvent::click(3, 4))
         );
         assert_eq!(
-            map_event(m(MouseEventKind::Down(MouseButton::Middle), KeyModifiers::NONE)),
-            Some(InputEvent::Mouse { binding: Binding::mouse(Mouse::MiddleClick), x: 3, y: 4 })
+            map_event(m(
+                MouseEventKind::Down(MouseButton::Left),
+                KeyModifiers::SHIFT
+            )),
+            Some(InputEvent::Mouse {
+                binding: Binding::Mouse(
+                    Mouse::Click,
+                    Mods {
+                        shift: true,
+                        ..Default::default()
+                    }
+                ),
+                x: 3,
+                y: 4
+            })
         );
-        assert_eq!(map_event(m(MouseEventKind::Moved, KeyModifiers::NONE)), Some(InputEvent::MouseMove { x: 3, y: 4 }));
-        assert_eq!(map_event(CEvent::Resize(100, 30)), Some(InputEvent::Resize(100, 30)));
+        assert_eq!(
+            map_event(m(
+                MouseEventKind::Down(MouseButton::Middle),
+                KeyModifiers::NONE
+            )),
+            Some(InputEvent::Mouse {
+                binding: Binding::mouse(Mouse::MiddleClick),
+                x: 3,
+                y: 4
+            })
+        );
+        assert_eq!(
+            map_event(m(MouseEventKind::Moved, KeyModifiers::NONE)),
+            Some(InputEvent::MouseMove { x: 3, y: 4 })
+        );
+        assert_eq!(
+            map_event(CEvent::Resize(100, 30)),
+            Some(InputEvent::Resize(100, 30))
+        );
     }
 }

@@ -4,15 +4,15 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::OnceLock;
 
-use termplate_core::engine::{Engine, Mode};
-use termplate_core::loader::{dirname, load_tree, SourceFs};
-use termplate_core::text::language_from_env;
 use termplate_core::Model;
+use termplate_core::engine::{Engine, Mode};
+use termplate_core::loader::{SourceFs, dirname, load_tree};
+use termplate_core::text::language_from_env;
 use termplate_shell::exec::ProcessRunner;
-use termplate_shell::fs::{config_dir, override_files, DiskFs};
+use termplate_shell::fs::{DiskFs, config_dir, override_files};
 use termplate_shell::headless::{self, Step};
 use termplate_shell::host::ShellHost;
-use termplate_shell::runloop::{self, terminal_handover, Protocol};
+use termplate_shell::runloop::{self, Protocol, terminal_handover};
 
 /// Exit status for errors (0 = choice, 1 = back, 2 = quit; spec §14.1).
 const ERROR: u8 = 3;
@@ -60,14 +60,31 @@ impl Source {
         let name = name.map(str::to_string);
         if file == "-" {
             let mut src = String::new();
-            std::io::Read::read_to_string(&mut std::io::stdin(), &mut src).map_err(|e| format!("cannot read stdin: {e}"))?;
-            return Ok(Source { root: "(stdin)".into(), piped: Some(src), name });
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut src)
+                .map_err(|e| format!("cannot read stdin: {e}"))?;
+            return Ok(Source {
+                root: "(stdin)".into(),
+                piped: Some(src),
+                name,
+            });
         }
-        if let Some(fd) = file.strip_prefix("/dev/fd/").or_else(|| file.strip_prefix("/proc/self/fd/")) {
-            let src = std::fs::read_to_string(file).map_err(|e| format!("cannot read {file}: {e}"))?;
-            return Ok(Source { root: format!("(fd {fd})"), piped: Some(src), name });
+        if let Some(fd) = file
+            .strip_prefix("/dev/fd/")
+            .or_else(|| file.strip_prefix("/proc/self/fd/"))
+        {
+            let src =
+                std::fs::read_to_string(file).map_err(|e| format!("cannot read {file}: {e}"))?;
+            return Ok(Source {
+                root: format!("(fd {fd})"),
+                piped: Some(src),
+                name,
+            });
         }
-        Ok(Source { root: file.to_string(), piped: None, name })
+        Ok(Source {
+            root: file.to_string(),
+            piped: None,
+            name,
+        })
     }
 }
 
@@ -152,13 +169,19 @@ fn real_main(args: &[String]) -> Result<u8, String> {
                 ["--json", r @ ..] => (true, r),
                 r => (false, r),
             };
-            let proto = Some(if json { Protocol::Json } else { Protocol::Lines });
+            let proto = Some(if json {
+                Protocol::Json
+            } else {
+                Protocol::Lines
+            });
             if rest.first() == Some(&"-") {
                 return Err("serve cannot read the Termplate file from stdin: stdin is for the protocol (use <(…))".into());
             }
             match rest {
                 [file] => interactive(Source::new(file, name)?, Mode::Serve, None, proto),
-                [file, target] => interactive(Source::new(file, name)?, Mode::Serve, Some(target), proto),
+                [file, target] => {
+                    interactive(Source::new(file, name)?, Mode::Serve, Some(target), proto)
+                }
                 _ => Err(format!("bad arguments\n{USAGE}")),
             }
         }
@@ -173,7 +196,8 @@ fn render_options(argv: &mut Vec<&str>) -> Result<(), String> {
     while let Some(opt @ ("--size" | "--steps")) = argv.first().copied() {
         let v = *argv.get(1).ok_or(format!("{opt} needs a value"))?;
         if opt == "--size" {
-            size = headless::parse_size(v).ok_or(format!("--size {v}: expected WxH, e.g. 80x24"))?;
+            size =
+                headless::parse_size(v).ok_or(format!("--size {v}: expected WxH, e.g. 80x24"))?;
         } else {
             steps_file = Some(v);
         }
@@ -186,7 +210,8 @@ fn render_options(argv: &mut Vec<&str>) -> Result<(), String> {
                 return Err("the steps and the Termplate file cannot both come from stdin".into());
             }
             let mut src = String::new();
-            std::io::Read::read_to_string(&mut std::io::stdin(), &mut src).map_err(|e| format!("cannot read stdin: {e}"))?;
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut src)
+                .map_err(|e| format!("cannot read stdin: {e}"))?;
             headless::parse_steps(&src).map_err(|e| format!("steps: {e}"))?
         }
         Some(f) => {
@@ -203,7 +228,11 @@ fn render_options(argv: &mut Vec<&str>) -> Result<(), String> {
 fn load(source: &Source, widget: bool) -> Result<(Model, ShellHost<ProcessRunner>), String> {
     let headless = HEADLESS.get().is_some();
     let handover = (!headless).then(terminal_handover);
-    let mut host = ShellHost::new(ProcessRunner { handover, kill_grace: None, headless });
+    let mut host = ShellHost::new(ProcessRunner {
+        handover,
+        kill_grace: None,
+        headless,
+    });
     let file = source.root.as_str();
 
     // The app name decides where the user's overrides live. A piped file
@@ -214,13 +243,19 @@ fn load(source: &Source, widget: bool) -> Result<(Model, ShellHost<ProcessRunner
         .find(|b| b.kind == "app")
         .map(|b| b.name.clone())
         .or_else(|| source.name.clone())
-        .or_else(|| (widget && source.piped.is_none()).then(|| termplate_core::implicit_app_name(file)));
+        .or_else(|| {
+            (widget && source.piped.is_none()).then(|| termplate_core::implicit_app_name(file))
+        });
     let overrides = match &app_name {
         Some(name) => {
             let env = |k: &str| std::env::var(k).ok();
-            config_dir(name, env("XDG_CONFIG_HOME").as_deref(), env("HOME").as_deref())
-                .map(|d| override_files(&d))
-                .unwrap_or_default()
+            config_dir(
+                name,
+                env("XDG_CONFIG_HOME").as_deref(),
+                env("HOME").as_deref(),
+            )
+            .map(|d| override_files(&d))
+            .unwrap_or_default()
         }
         None => vec![],
     };
@@ -234,7 +269,9 @@ fn load(source: &Source, widget: bool) -> Result<(Model, ShellHost<ProcessRunner
 
     // Working directory: the application's folder unless the app says otherwise.
     let dir = dirname(file);
-    let base = Path::new(if dir.is_empty() { "." } else { dir }).canonicalize().unwrap_or_else(|_| ".".into());
+    let base = Path::new(if dir.is_empty() { "." } else { dir })
+        .canonicalize()
+        .unwrap_or_else(|_| ".".into());
     let workdir = match &model.app.workdir {
         Some(w) if Path::new(w).is_absolute() => w.into(),
         Some(w) => base.join(w),
@@ -258,14 +295,27 @@ fn load(source: &Source, widget: bool) -> Result<(Model, ShellHost<ProcessRunner
     Ok((model, host))
 }
 
-fn interactive(source: Source, mode: Mode, target: Option<&str>, proto: Option<Protocol>) -> Result<u8, String> {
+fn interactive(
+    source: Source,
+    mode: Mode,
+    target: Option<&str>,
+    proto: Option<Protocol>,
+) -> Result<u8, String> {
     let (model, host) = load(&source, mode == Mode::Widget)?;
     start(model, host, mode, target, proto)
 }
 
-fn start(model: Model, mut host: ShellHost<ProcessRunner>, mode: Mode, target: Option<&str>, proto: Option<Protocol>) -> Result<u8, String> {
+fn start(
+    model: Model,
+    mut host: ShellHost<ProcessRunner>,
+    mode: Mode,
+    target: Option<&str>,
+    proto: Option<Protocol>,
+) -> Result<u8, String> {
     let mut engine = Engine::new(model, mode);
-    let (w, h) = HEADLESS.get().map_or_else(termplate_term::terminal_size, |h| h.size);
+    let (w, h) = HEADLESS
+        .get()
+        .map_or_else(termplate_term::terminal_size, |h| h.size);
     engine.set_size(w, h);
     match target {
         Some(t) => engine.start_widget(&mut host, t)?,
@@ -273,13 +323,21 @@ fn start(model: Model, mut host: ShellHost<ProcessRunner>, mode: Mode, target: O
     }
     if let Some(hl) = HEADLESS.get() {
         let out = std::io::stdout().lock();
-        return match headless::run(&mut engine, &mut host, proto, &hl.steps, out).map_err(|e| format!("stdout: {e}"))? {
+        return match headless::run(&mut engine, &mut host, proto, &hl.steps, out)
+            .map_err(|e| format!("stdout: {e}"))?
+        {
             headless::Outcome::Done(code) => Ok(code.clamp(0, 255) as u8),
-            headless::Outcome::Failed { line, message, expect: true } => {
+            headless::Outcome::Failed {
+                line,
+                message,
+                expect: true,
+            } => {
                 eprintln!("termplate: step {line}: {message}");
                 Ok(headless::EXPECT_FAILED as u8)
             }
-            headless::Outcome::Failed { line, message, .. } => Err(format!("step {line}: {message}")),
+            headless::Outcome::Failed { line, message, .. } => {
+                Err(format!("step {line}: {message}"))
+            }
         };
     }
     let done = runloop::run(&mut engine, &mut host, proto).map_err(|e| format!("terminal: {e}"))?;

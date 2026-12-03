@@ -45,14 +45,18 @@ pub fn detect(drawing: &[String], names: &[&str]) -> Result<Detected, String> {
         while x < row.len() {
             if row[x] == '['
                 && let Some((name, end)) = bracket_at(row, x)
-                    && names.contains(&name.as_str()) {
-                        for t in taken[y][x..=end].iter_mut() {
-                            *t = true;
-                        }
-                        fields.push(FieldPos { name, rect: Rect::new(x, y, end - x + 1, 1) });
-                        x = end + 1;
-                        continue;
-                    }
+                && names.contains(&name.as_str())
+            {
+                for t in taken[y][x..=end].iter_mut() {
+                    *t = true;
+                }
+                fields.push(FieldPos {
+                    name,
+                    rect: Rect::new(x, y, end - x + 1, 1),
+                });
+                x = end + 1;
+                continue;
+            }
             x += 1;
         }
     }
@@ -72,7 +76,9 @@ pub fn detect(drawing: &[String], names: &[&str]) -> Result<Detected, String> {
                     w += 1;
                 }
                 let mut h = 1;
-                while y + h < height && (x..x + w).all(|xx| grid[y + h][xx] == ch && !taken[y + h][xx]) {
+                while y + h < height
+                    && (x..x + w).all(|xx| grid[y + h][xx] == ch && !taken[y + h][xx])
+                {
                     h += 1;
                 }
                 for row in seen.iter_mut().skip(y).take(h) {
@@ -82,14 +88,18 @@ pub fn detect(drawing: &[String], names: &[&str]) -> Result<Detected, String> {
                 }
                 // Anything of the same char touching the rectangle makes the
                 // shape non-rectangular.
-                let touches = |xx: usize, yy: usize| grid[yy][xx] == ch && !taken[yy][xx] && !seen[yy][xx];
+                let touches =
+                    |xx: usize, yy: usize| grid[yy][xx] == ch && !taken[yy][xx] && !seen[yy][xx];
                 let below = y + h < height && (x..x + w).any(|xx| touches(xx, y + h));
                 let left = x > 0 && (y..y + h).any(|yy| touches(x - 1, yy));
                 let right = x + w < width && (y..y + h).any(|yy| touches(x + w, yy));
                 if below || left || right {
                     return Err(format!("field `{ch}` at line {} is not a rectangle", y + 1));
                 }
-                fields.push(FieldPos { name: name.to_string(), rect: Rect::new(x, y, w, h) });
+                fields.push(FieldPos {
+                    name: name.to_string(),
+                    rect: Rect::new(x, y, w, h),
+                });
             }
         }
     }
@@ -103,7 +113,9 @@ pub fn detect(drawing: &[String], names: &[&str]) -> Result<Detected, String> {
     }
     for name in names {
         if !fields.iter().any(|f| f.name == *name) {
-            return Err(format!("legend entry `{name}` does not appear in the drawing"));
+            return Err(format!(
+                "legend entry `{name}` does not appear in the drawing"
+            ));
         }
     }
     for (y, row) in grid.iter_mut().enumerate() {
@@ -114,7 +126,12 @@ pub fn detect(drawing: &[String], names: &[&str]) -> Result<Detected, String> {
         }
     }
     fields.sort_by_key(|f| (f.rect.y, f.rect.x));
-    Ok(Detected { fields, picture: grid, width, height })
+    Ok(Detected {
+        fields,
+        picture: grid,
+        width,
+        height,
+    })
 }
 
 /// Recognizes `[name___]` starting at `row[x] == '['`. Returns the name and
@@ -171,7 +188,13 @@ mod tests {
     #[test]
     fn multi_line_rectangle_field() {
         let det = detect(&d(&["+----+", "|xxxx|", "|xxxx|", "+----+"]), &["x"]).unwrap();
-        assert_eq!(det.fields, [FieldPos { name: "x".into(), rect: Rect::new(1, 1, 4, 2) }]);
+        assert_eq!(
+            det.fields,
+            [FieldPos {
+                name: "x".into(),
+                rect: Rect::new(1, 1, 4, 2)
+            }]
+        );
     }
 
     #[test]
@@ -208,7 +231,13 @@ mod tests {
     #[test]
     fn bracket_fields() {
         let det = detect(&d(&["| Disk: [disk____] |"]), &["disk"]).unwrap();
-        assert_eq!(det.fields, [FieldPos { name: "disk".into(), rect: Rect::new(8, 0, 10, 1) }]);
+        assert_eq!(
+            det.fields,
+            [FieldPos {
+                name: "disk".into(),
+                rect: Rect::new(8, 0, 10, 1)
+            }]
+        );
         let row: String = det.picture[0].iter().collect();
         assert_eq!(row, "| Disk:            |");
     }
@@ -226,7 +255,10 @@ mod tests {
         // the `d` inside [disk] must not count as a `d` field
         let det = detect(&d(&["[disk] dd"]), &["disk", "d"]).unwrap();
         assert_eq!(det.fields.len(), 2);
-        assert_eq!(det.fields.iter().find(|f| f.name == "d").unwrap().rect, Rect::new(7, 0, 2, 1));
+        assert_eq!(
+            det.fields.iter().find(|f| f.name == "d").unwrap().rect,
+            Rect::new(7, 0, 2, 1)
+        );
     }
 
     #[test]

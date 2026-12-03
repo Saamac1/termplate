@@ -1,15 +1,18 @@
 //! The shell host: evaluates §3 expressions and runs commands.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use termplate_core::{eval_now, EvalRequest, Expr, ExprKind, Host, JobEvent, JobId, OwnedScope, Outcome, RunRequest, Scope, Value};
+use termplate_core::{
+    EvalRequest, Expr, ExprKind, Host, JobEvent, JobId, Outcome, OwnedScope, RunRequest, Scope,
+    Value, eval_now,
+};
 
 use crate::exec::CommandRunner;
-use crate::expr::{compare, parse_cond, parse_template, Cond, Part, Template};
+use crate::expr::{Cond, Part, Template, compare, parse_cond, parse_template};
 
 /// Timeout for `$( … )` substitutions when no setting is given.
 pub const DEFAULT_SUBST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -136,7 +139,8 @@ impl<R: CommandRunner> Host for ShellHost<R> {
             }
             ExprKind::Value | ExprKind::Source => {
                 let t = parse_template(&expr.src)?;
-                self.cache.insert((expr.src.clone(), false), Parsed::Template(t));
+                self.cache
+                    .insert((expr.src.clone(), false), Parsed::Template(t));
             }
         }
         Ok(())
@@ -158,7 +162,12 @@ impl<R: CommandRunner> Host for ShellHost<R> {
         let t = self.template(&expr.src);
         match self.eval_template(&t, scope) {
             Value::List(items) => items.into_iter().map(Value::Text).collect(),
-            v => v.to_text().lines().filter(|l| !l.is_empty()).map(|l| Value::Text(l.to_string())).collect(),
+            v => v
+                .to_text()
+                .lines()
+                .filter(|l| !l.is_empty())
+                .map(|l| Value::Text(l.to_string()))
+                .collect(),
         }
     }
 
@@ -169,7 +178,10 @@ impl<R: CommandRunner> Host for ShellHost<R> {
     fn spawn(&mut self, req: &RunRequest) -> Option<JobId> {
         let id = self.next_job;
         let cancel = Arc::new(AtomicBool::new(false));
-        if !self.runner.spawn(req, id, self.events.0.clone(), cancel.clone()) {
+        if !self
+            .runner
+            .spawn(req, id, self.events.0.clone(), cancel.clone())
+        {
             return None;
         }
         self.next_job += 1;
@@ -215,12 +227,20 @@ impl<R: CommandRunner> Host for ShellHost<R> {
     }
 
     fn complete_path(&mut self, prefix: &str) -> Vec<String> {
-        crate::fs::complete_path(prefix, self.workdir.as_deref(), std::env::var("HOME").ok().as_deref())
+        crate::fs::complete_path(
+            prefix,
+            self.workdir.as_deref(),
+            std::env::var("HOME").ok().as_deref(),
+        )
     }
 
     /// The interpreter must exist; `sh`, `bash` and `zsh` scripts are
     /// checked with `-n`, and the error's line number is the script's.
-    fn check_script(&mut self, shell: &str, script: Option<&str>) -> Result<(), (Option<usize>, String)> {
+    fn check_script(
+        &mut self,
+        shell: &str,
+        script: Option<&str>,
+    ) -> Result<(), (Option<usize>, String)> {
         if crate::fs::find_program(shell, std::env::var("PATH").ok().as_deref()).is_none() {
             return Err((None, format!("interpreter `{shell}` not found")));
         }
@@ -228,7 +248,8 @@ impl<R: CommandRunner> Host for ShellHost<R> {
         if !matches!(shell.rsplit('/').next(), Some("sh" | "bash" | "zsh")) {
             return Ok(());
         }
-        let file = crate::exec::temp_file(script).map_err(|e| (None, format!("cannot write the script file: {e}")))?;
+        let file = crate::exec::temp_file(script)
+            .map_err(|e| (None, format!("cannot write the script file: {e}")))?;
         let path = file.path().to_string_lossy().into_owned();
         let out = std::process::Command::new(shell)
             .arg("-n")
@@ -246,9 +267,19 @@ impl<R: CommandRunner> Host for ShellHost<R> {
 /// The first line of a `-n` check's error without the file name, and the
 /// line number in it: `F: line 5: …` (bash, sh), `F:5: …` (zsh).
 fn syntax_error(stderr: &str, path: &str) -> (Option<usize>, String) {
-    let first = stderr.lines().find(|l| !l.trim().is_empty()).unwrap_or("syntax error");
-    let rest = first.strip_prefix(path).unwrap_or(first).trim_start_matches([':', ' ']);
-    let digits: String = rest.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
+    let first = stderr
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("syntax error");
+    let rest = first
+        .strip_prefix(path)
+        .unwrap_or(first)
+        .trim_start_matches([':', ' ']);
+    let digits: String = rest
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
+        .collect();
     let line = digits.parse().ok();
     // drop the `line 5:` / `5:` part, keep the message
     let msg = match rest.find(&digits).filter(|_| line.is_some()) {
@@ -294,9 +325,21 @@ mod tests {
     #[test]
     fn syntax_errors_name_the_script_line() {
         let p = "/tmp/termplate-1.sh";
-        assert_eq!(syntax_error(&format!("{p}: line 5: syntax error near `fi'\n{p}: line 5: `fi fi'\n"), p), (Some(5), "syntax error near `fi'".into()));
-        assert_eq!(syntax_error(&format!("{p}:2: unmatched \"\n"), p), (Some(2), "unmatched \"".into()));
-        assert_eq!(syntax_error(&format!("{p}: rivi 1: odottamaton EOF\n"), p), (Some(1), "odottamaton EOF".into()));
+        assert_eq!(
+            syntax_error(
+                &format!("{p}: line 5: syntax error near `fi'\n{p}: line 5: `fi fi'\n"),
+                p
+            ),
+            (Some(5), "syntax error near `fi'".into())
+        );
+        assert_eq!(
+            syntax_error(&format!("{p}:2: unmatched \"\n"), p),
+            (Some(2), "unmatched \"".into())
+        );
+        assert_eq!(
+            syntax_error(&format!("{p}: rivi 1: odottamaton EOF\n"), p),
+            (Some(1), "odottamaton EOF".into())
+        );
         assert_eq!(syntax_error("weird\n", p), (None, "weird".into()));
     }
 
@@ -304,9 +347,16 @@ mod tests {
     fn script_check_runs_the_interpreter() {
         let mut h = ShellHost::new(ProcessRunner::default());
         assert!(h.check_script("sh", Some("echo ok\n")).is_ok());
-        let (line, msg) = h.check_script("sh", Some("echo a\n\nif true; then\n  echo b\nfi fi\n")).unwrap_err();
+        let (line, msg) = h
+            .check_script("sh", Some("echo a\n\nif true; then\n  echo b\nfi fi\n"))
+            .unwrap_err();
         assert_eq!(line, Some(5), "{msg}");
-        assert!(h.check_script("no-such-interpreter-xyz", None).unwrap_err().1.contains("not found"));
+        assert!(
+            h.check_script("no-such-interpreter-xyz", None)
+                .unwrap_err()
+                .1
+                .contains("not found")
+        );
         assert!(h.check_script("/bin/sh", None).is_ok());
     }
 
@@ -315,11 +365,27 @@ mod tests {
         let v = vars();
         let s = Scope::new(&v).with_it("x.log");
         let mut h = ShellHost::new(Fake::default());
-        assert_eq!(h.eval_value(&e("$TARGET"), &s), Value::Text("/mnt/backup".into()));
-        assert_eq!(h.eval_value(&e("$LEVEL"), &s), Value::Number(3.0), "single var keeps type");
-        assert_eq!(h.eval_value(&e("FILE: $it"), &s), Value::Text("FILE: x.log".into()));
-        assert_eq!(h.eval_value(&e("\"$TARGET/sub\""), &s), Value::Text("/mnt/backup/sub".into()));
-        assert_eq!(h.eval_value(&e("$UNDEFINED_TERMPLATE_VAR"), &s), Value::Text("".into()));
+        assert_eq!(
+            h.eval_value(&e("$TARGET"), &s),
+            Value::Text("/mnt/backup".into())
+        );
+        assert_eq!(
+            h.eval_value(&e("$LEVEL"), &s),
+            Value::Number(3.0),
+            "single var keeps type"
+        );
+        assert_eq!(
+            h.eval_value(&e("FILE: $it"), &s),
+            Value::Text("FILE: x.log".into())
+        );
+        assert_eq!(
+            h.eval_value(&e("\"$TARGET/sub\""), &s),
+            Value::Text("/mnt/backup/sub".into())
+        );
+        assert_eq!(
+            h.eval_value(&e("$UNDEFINED_TERMPLATE_VAR"), &s),
+            Value::Text("".into())
+        );
     }
 
     #[test]
@@ -327,10 +393,19 @@ mod tests {
         let v = vars();
         let s = Scope::new(&v);
         let mut fake = Fake::default();
-        fake.outputs.insert("df -h".into(), Outcome { stdout: "12G\n\n".into(), ..Default::default() });
+        fake.outputs.insert(
+            "df -h".into(),
+            Outcome {
+                stdout: "12G\n\n".into(),
+                ..Default::default()
+            },
+        );
         let mut h = ShellHost::new(fake);
         h.subst_timeout = Duration::from_secs(3);
-        assert_eq!(h.eval_value(&e("free $(df -h)"), &s), Value::Text("free 12G".into()));
+        assert_eq!(
+            h.eval_value(&e("free $(df -h)"), &s),
+            Value::Text("free 12G".into())
+        );
         let req = &h.runner.seen[0];
         assert!(req.env.contains(&("TARGET".into(), "/mnt/backup".into())));
         assert_eq!(req.timeout, Some(Duration::from_secs(3)));
@@ -343,7 +418,10 @@ mod tests {
         let mut h = ShellHost::new(Fake::default());
         assert!(!h.eval_cond(&e("$LEVEL > 5"), &s));
         assert!(h.eval_cond(&e("$LEVEL >= 3"), &s));
-        assert!(h.eval_cond(&e("$LEVEL < 10"), &s), "numeric, not text, comparison");
+        assert!(
+            h.eval_cond(&e("$LEVEL < 10"), &s),
+            "numeric, not text, comparison"
+        );
         assert!(!h.eval_cond(&e("$TARGET == \"\""), &s));
         assert!(h.eval_cond(&e("not $VERBOSE"), &s));
         assert!(h.eval_cond(&e("$VERBOSE or $LEVEL == 3"), &s));
@@ -355,7 +433,13 @@ mod tests {
         let v = vars();
         let s = Scope::new(&v);
         let mut fake = Fake::default();
-        fake.outputs.insert("false".into(), Outcome { status: 1, ..Default::default() });
+        fake.outputs.insert(
+            "false".into(),
+            Outcome {
+                status: 1,
+                ..Default::default()
+            },
+        );
         let mut h = ShellHost::new(fake);
         assert!(h.eval_cond(&e("ok $(true)"), &s));
         assert!(!h.eval_cond(&e("ok $(false)"), &s));
@@ -367,11 +451,21 @@ mod tests {
         let v = vars();
         let s = Scope::new(&v);
         let mut fake = Fake::default();
-        fake.outputs.insert("ls".into(), Outcome { stdout: "x\n\ny\n".into(), ..Default::default() });
+        fake.outputs.insert(
+            "ls".into(),
+            Outcome {
+                stdout: "x\n\ny\n".into(),
+                ..Default::default()
+            },
+        );
         let mut h = ShellHost::new(fake);
         let texts = |vals: Vec<Value>| vals.iter().map(Value::to_text).collect::<Vec<_>>();
         assert_eq!(texts(h.eval_source(&e("$FILES"), &s)), ["a", "b c"]);
-        assert_eq!(texts(h.eval_source(&e("$(ls)"), &s)), ["x", "y"], "empty lines dropped");
+        assert_eq!(
+            texts(h.eval_source(&e("$(ls)"), &s)),
+            ["x", "y"],
+            "empty lines dropped"
+        );
     }
 
     #[test]
@@ -387,7 +481,10 @@ mod tests {
         let v = vars();
         let s = Scope::new(&v);
         let mut h = ShellHost::new(ProcessRunner::default());
-        assert_eq!(h.eval_value(&e("$(printf '%s' \"$TARGET\")"), &s), Value::Text("/mnt/backup".into()));
+        assert_eq!(
+            h.eval_value(&e("$(printf '%s' \"$TARGET\")"), &s),
+            Value::Text("/mnt/backup".into())
+        );
         assert!(h.eval_cond(&e("ok $(test \"$LEVEL\" = 3)"), &s));
         assert!(!h.eval_cond(&e("ok $(test -d /definitely/not/here)"), &s));
     }
@@ -418,7 +515,10 @@ mod tests {
         ]);
         let t = std::time::Instant::now();
         assert!(h.eval_async(&req, &s).is_some());
-        assert!(t.elapsed() < Duration::from_millis(200), "returns before the command ends");
+        assert!(
+            t.elapsed() < Duration::from_millis(200),
+            "returns before the command ends"
+        );
         let expected = EvalResults::Batch(vec![
             Evaluated::Value(Value::Text("/mnt/backup".into())),
             Evaluated::Value(Value::Number(3.0)),
@@ -433,19 +533,42 @@ mod tests {
         let v = vars();
         let s = Scope::new(&v);
         let mut h = ShellHost::new(ProcessRunner::default());
-        let req = EvalRequest::Rows { source: e("$(printf 'a\\nb\\n')"), each: vec![(e("$(printf '%s!' \"$IT\")"), ExprKind::Value)] };
+        let req = EvalRequest::Rows {
+            source: e("$(printf 'a\\nb\\n')"),
+            each: vec![(e("$(printf '%s!' \"$IT\")"), ExprKind::Value)],
+        };
         h.eval_async(&req, &s).unwrap();
-        let rows = |it: &str| (it.to_string(), vec![Evaluated::Value(Value::Text(format!("{it}!")))]);
-        assert_eq!(wait_eval(&mut h), EvalResults::Rows(vec![rows("a"), rows("b")]));
+        let rows = |it: &str| {
+            (
+                it.to_string(),
+                vec![Evaluated::Value(Value::Text(format!("{it}!")))],
+            )
+        };
+        assert_eq!(
+            wait_eval(&mut h),
+            EvalResults::Rows(vec![rows("a"), rows("b")])
+        );
     }
 
     #[test]
     fn plain_lookups_and_unshareable_runners_stay_synchronous() {
         let v = vars();
         let s = Scope::new(&v);
-        let plain = EvalRequest::Batch(vec![(e("$TARGET"), ExprKind::Value), (e("$LEVEL > 2"), ExprKind::Cond)]);
-        assert!(ShellHost::new(ProcessRunner::default()).eval_async(&plain, &s).is_none());
+        let plain = EvalRequest::Batch(vec![
+            (e("$TARGET"), ExprKind::Value),
+            (e("$LEVEL > 2"), ExprKind::Cond),
+        ]);
+        assert!(
+            ShellHost::new(ProcessRunner::default())
+                .eval_async(&plain, &s)
+                .is_none()
+        );
         let cmd = EvalRequest::Batch(vec![(e("$(date)"), ExprKind::Value)]);
-        assert!(ShellHost::new(Fake::default()).eval_async(&cmd, &s).is_none(), "Fake has no worker");
+        assert!(
+            ShellHost::new(Fake::default())
+                .eval_async(&cmd, &s)
+                .is_none(),
+            "Fake has no worker"
+        );
     }
 }

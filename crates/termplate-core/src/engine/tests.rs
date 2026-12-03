@@ -1,6 +1,6 @@
 use super::*;
 use crate::host::{Expr, Outcome, TestHost};
-use crate::loader::{merge, MergeMode};
+use crate::loader::{MergeMode, merge};
 use crate::model::Column;
 use crate::protocol::parse_host_line;
 use crate::syntax::parse;
@@ -160,7 +160,11 @@ HELP.BODY one two three four five six seven
 "#;
 
 fn model_of(src: &str) -> Model {
-    let blocks: Vec<_> = parse("app.termplate", src).unwrap_or_else(|e| panic!("{e:?}")).blocks().cloned().collect();
+    let blocks: Vec<_> = parse("app.termplate", src)
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .blocks()
+        .cloned()
+        .collect();
     let (blocks, _) = merge(vec![], blocks, MergeMode::Base).unwrap();
     Model::build(blocks, &mut TestHost::new()).unwrap_or_else(|e| panic!("{e}"))
 }
@@ -212,7 +216,13 @@ fn stack_names(e: &Engine) -> Vec<String> {
 }
 
 fn ctrl(c: char) -> InputEvent {
-    InputEvent::Key(KeyCode::Char(c), Mods { ctrl: true, ..Default::default() })
+    InputEvent::Key(
+        KeyCode::Char(c),
+        Mods {
+            ctrl: true,
+            ..Default::default()
+        },
+    )
 }
 
 // ----- app mode: layout, panels, menus --------------------------------------
@@ -222,7 +232,10 @@ fn app_starts_with_focus_on_first_focusable_area() {
     let (e, _) = app();
     assert_eq!(e.focused_target().as_deref(), Some("MAIN_MENU"));
     assert_eq!(stack_names(&e), ["MAIN", "MENU"]);
-    assert!(e.context_stack()[1].passthrough, "embedded areas pass keys through");
+    assert!(
+        e.context_stack()[1].passthrough,
+        "embedded areas pass keys through"
+    );
 }
 
 #[test]
@@ -231,11 +244,18 @@ fn app_renders_layout_panel_and_menu() {
     let f = e.render();
     let rows = f.rows();
     assert!(rows[0].starts_with("Tila"), "{rows:?}");
-    assert!(rows[1].starts_with("/mn… ██░░"), "4-cell field is cut with …, bar 40%: {rows:?}");
+    assert!(
+        rows[1].starts_with("/mn… ██░░"),
+        "4-cell field is cut with …, bar 40%: {rows:?}"
+    );
     assert!(rows[0].contains("Varmuuskopioi"));
     let x = rows[0].chars().position(|c| c == 'V').unwrap();
     assert_eq!(f.get(x, 0).unwrap().role, Role::Selected);
-    assert_eq!(f.area_of(f.get(x, 0).unwrap()), ["MENU".to_string(), "MAIN_MENU".to_string()], "style chain");
+    assert_eq!(
+        f.area_of(f.get(x, 0).unwrap()),
+        ["MENU".to_string(), "MAIN_MENU".to_string()],
+        "style chain"
+    );
     let x = rows[1].chars().position(|c| c == 'P').unwrap();
     assert_eq!(f.get(x, 1).unwrap().role, Role::Disabled);
 }
@@ -260,7 +280,11 @@ fn too_small_terminal_shows_warning() {
 fn cursor_skips_disabled_and_reenables_after_var_change() {
     let (mut e, mut h) = app();
     typ(&mut e, &mut h, "j");
-    assert_eq!(cursor_key(&e, "MAIN_MENU"), "SETTINGS", "RESTORE is disabled; j is down by default");
+    assert_eq!(
+        cursor_key(&e, "MAIN_MENU"),
+        "SETTINGS",
+        "RESTORE is disabled; j is down by default"
+    );
     e.set_var("VERBOSE", Value::Bool(true));
     e.handle(&mut h, InputEvent::Resize(60, 12));
     typ(&mut e, &mut h, "k");
@@ -280,11 +304,19 @@ fn submenu_toggle_adjust_with_pool_and_back() {
     key(&mut e, &mut h, KeyCode::Right);
     key(&mut e, &mut h, KeyCode::Right);
     assert_eq!(e.var("LEVEL"), Some(&Value::Number(5.0)));
-    assert_eq!(e.var("POINTS"), Some(&Value::Number(0.0)), "paid from the pool");
+    assert_eq!(
+        e.var("POINTS"),
+        Some(&Value::Number(0.0)),
+        "paid from the pool"
+    );
     key(&mut e, &mut h, KeyCode::Right);
     assert_eq!(e.var("LEVEL"), Some(&Value::Number(5.0)), "pool is empty");
     key(&mut e, &mut h, KeyCode::Left);
-    assert_eq!(e.var("POINTS"), Some(&Value::Number(1.0)), "lowering returns points");
+    assert_eq!(
+        e.var("POINTS"),
+        Some(&Value::Number(1.0)),
+        "lowering returns points"
+    );
     typ(&mut e, &mut h, "q"); // POPUP binds q to back
     assert_eq!(e.top(), None);
 }
@@ -296,7 +328,10 @@ fn modal_menu_is_drawn_with_title_on_border() {
     key(&mut e, &mut h, KeyCode::Enter);
     let s = screen(&mut e);
     assert!(s.contains("┌─ Asetukset ─"), "{s}");
-    assert!(s.contains("│ SETTINGS.VERBOSE"), "missing translations show keys: {s}");
+    assert!(
+        s.contains("│ SETTINGS.VERBOSE"),
+        "missing translations show keys: {s}"
+    );
 }
 
 #[test]
@@ -331,11 +366,17 @@ fn open_stack_adds_a_layer_even_when_open() {
     for _ in 0..3 {
         assert_eq!(e.top().as_deref(), Some("DIR"));
         key(&mut e, &mut host, KeyCode::Esc);
-        assert!(e.take_effects().is_empty(), "back closed one layer, not the program");
+        assert!(
+            e.take_effects().is_empty(),
+            "back closed one layer, not the program"
+        );
     }
     assert_eq!(e.top().as_deref(), Some("DIR"), "the first one is left");
     key(&mut e, &mut host, KeyCode::Esc);
-    assert!(matches!(e.take_effects()[..], [Effect::Exit { code: 1, .. }]));
+    assert!(matches!(
+        e.take_effects()[..],
+        [Effect::Exit { code: 1, .. }]
+    ));
 }
 
 #[test]
@@ -348,8 +389,14 @@ fn modal_menu_text_wraps() {
     let s = screen(&mut e);
     let rows: Vec<&str> = s.lines().filter(|l| l.contains('│')).collect();
     assert_eq!(rows.len(), 3, "two lines of text and the item: {s}");
-    assert!(rows[0].contains("│ This text is longer than a menu box may grow, so   │"), "50 columns: {s}");
-    assert!(rows[1].contains("│ it wraps between its words onto the next lines."), "{s}");
+    assert!(
+        rows[0].contains("│ This text is longer than a menu box may grow, so   │"),
+        "50 columns: {s}"
+    );
+    assert!(
+        rows[1].contains("│ it wraps between its words onto the next lines."),
+        "{s}"
+    );
     assert!(rows[2].contains("│ M.OK"), "{s}");
     assert!(!s.contains('…'), "nothing is cut: {s}");
     // a short text keeps the box narrow
@@ -357,32 +404,62 @@ fn modal_menu_text_wraps() {
     e.set_size(80, 20);
     e.start_widget(&mut host, "M").unwrap();
     let s = screen(&mut e);
-    assert!(s.contains("│ Short.") && s.lines().filter(|l| l.contains('│')).count() == 2, "{s}");
+    assert!(
+        s.contains("│ Short.") && s.lines().filter(|l| l.contains('│')).count() == 2,
+        "{s}"
+    );
 }
 
 #[test]
 fn styled_borders_for_modals_and_areas() {
-    let src = APP.replace("log LOG history 50", "log LOG history 50\n\npanels\n- POPUP border double\n- LOG border ascii");
+    let src = APP.replace(
+        "log LOG history 50",
+        "log LOG history 50\n\npanels\n- POPUP border double\n- LOG border ascii",
+    );
     let (mut e, mut h) = app_with(model_of(&src));
     let s = screen(&mut e);
     assert!(s.contains("+----"), "ascii border around the log area: {s}");
     key(&mut e, &mut h, KeyCode::Down);
     key(&mut e, &mut h, KeyCode::Enter);
-    assert!(screen(&mut e).contains("╔═ Asetukset ═"), "POPUP context style");
+    assert!(
+        screen(&mut e).contains("╔═ Asetukset ═"),
+        "POPUP context style"
+    );
 }
 
 #[test]
 fn command_runs_with_env_and_output_goes_to_log() {
     let (mut e, mut h) = app();
-    h.run_results.insert("./backup.sh".into(), Outcome { status: 0, stdout: "copied 3 files\n".into(), stderr: "warn\n".into(), timed_out: false });
+    h.run_results.insert(
+        "./backup.sh".into(),
+        Outcome {
+            status: 0,
+            stdout: "copied 3 files\n".into(),
+            stderr: "warn\n".into(),
+            timed_out: false,
+        },
+    );
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(h.runs[0].cmdline, "./backup.sh");
-    assert!(h.runs[0].env.contains(&("TARGET".into(), "/mnt/backup".into())));
+    assert!(
+        h.runs[0]
+            .env
+            .contains(&("TARGET".into(), "/mnt/backup".into()))
+    );
     // Only `env` entries reach the command (spec §6).
-    assert!(!h.runs[0].env.iter().any(|(k, _)| k == "LEVEL" || k == "VERBOSE"), "{:?}", h.runs[0].env);
+    assert!(
+        !h.runs[0]
+            .env
+            .iter()
+            .any(|(k, _)| k == "LEVEL" || k == "VERBOSE"),
+        "{:?}",
+        h.runs[0].env
+    );
     assert_eq!(e.log_lines("LOG"), ["copied 3 files", "warn"]);
     let f = e.render();
-    let y = (0..f.height).find(|&y| f.row(y).starts_with("warn")).unwrap();
+    let y = (0..f.height)
+        .find(|&y| f.row(y).starts_with("warn"))
+        .unwrap();
     assert_eq!(f.get(0, y).unwrap().role, Role::Stderr);
 }
 
@@ -399,7 +476,10 @@ fn modal_menu_blocks_base_context_keys() {
     let (mut e, mut h) = app();
     e.perform_named(&mut h, "open GAME_OVER");
     typ(&mut e, &mut h, "b");
-    assert!(h.runs.is_empty(), "MENU is modal: `b` from MAIN does not fire");
+    assert!(
+        h.runs.is_empty(),
+        "MENU is modal: `b` from MAIN does not fire"
+    );
 }
 
 #[test]
@@ -420,7 +500,13 @@ fn confirm_dialog_before_command() {
 #[test]
 fn on_error_opens_panel_with_named_argument() {
     let (mut e, mut h) = app();
-    h.run_results.insert("./restore.sh".into(), Outcome { status: 3, ..Default::default() });
+    h.run_results.insert(
+        "./restore.sh".into(),
+        Outcome {
+            status: 3,
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "RESTORE", None);
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(e.top().as_deref(), Some("DONE"));
@@ -433,10 +519,23 @@ fn on_error_opens_panel_with_named_argument() {
 #[test]
 fn failed_command_and_timeout_are_reported() {
     let (mut e, mut h) = app();
-    h.run_results.insert("./backup.sh".into(), Outcome { status: 2, ..Default::default() });
+    h.run_results.insert(
+        "./backup.sh".into(),
+        Outcome {
+            status: 2,
+            ..Default::default()
+        },
+    );
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(e.log_lines("LOG"), ["Command failed with status 2"]);
-    h.run_results.insert("./backup.sh".into(), Outcome { status: -1, timed_out: true, ..Default::default() });
+    h.run_results.insert(
+        "./backup.sh".into(),
+        Outcome {
+            status: -1,
+            timed_out: true,
+            ..Default::default()
+        },
+    );
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(e.log_lines("LOG").last().unwrap(), "Command timed out");
 }
@@ -444,7 +543,13 @@ fn failed_command_and_timeout_are_reported() {
 #[test]
 fn into_stores_stdout_without_trailing_newline() {
     let (mut e, mut h) = app();
-    h.run_results.insert("whoami".into(), Outcome { stdout: "seppo\n".into(), ..Default::default() });
+    h.run_results.insert(
+        "whoami".into(),
+        Outcome {
+            stdout: "seppo\n".into(),
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "WHOAMI", None);
     assert_eq!(e.var("OUT"), Some(&Value::Text("seppo".into())));
     assert_eq!(e.top(), None, "no output modal for `into`");
@@ -453,7 +558,13 @@ fn into_stores_stdout_without_trailing_newline() {
 #[test]
 fn output_without_area_opens_modal() {
     let (mut e, mut h) = app();
-    h.run_results.insert("./show.sh".into(), Outcome { stdout: "hello\n".into(), ..Default::default() });
+    h.run_results.insert(
+        "./show.sh".into(),
+        Outcome {
+            stdout: "hello\n".into(),
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "SHOW", None);
     assert_eq!(e.top().as_deref(), Some("output"));
     assert!(screen(&mut e).contains("│ hello"));
@@ -521,7 +632,10 @@ fn toggle_panel_hides_its_area() {
     assert!(screen(&mut e).starts_with("Tila"));
     e.handle(&mut h, InputEvent::key(KeyCode::F(2)));
     assert!(e.panel_hidden("STATUS"));
-    assert!(screen(&mut e).starts_with("          "), "hidden panel leaves its area empty");
+    assert!(
+        screen(&mut e).starts_with("          "),
+        "hidden panel leaves its area empty"
+    );
     e.handle(&mut h, InputEvent::key(KeyCode::F(2)));
     assert!(screen(&mut e).starts_with("Tila"));
 }
@@ -529,10 +643,21 @@ fn toggle_panel_hides_its_area() {
 #[test]
 fn multi_line_panel_field_wraps_and_cuts() {
     let (mut e, mut h) = app();
-    e.perform(&mut h, &Action::Open { target: "HELP".into(), args: vec![], stack: false }, None);
+    e.perform(
+        &mut h,
+        &Action::Open {
+            target: "HELP".into(),
+            args: vec![],
+            stack: false,
+        },
+        None,
+    );
     let s = screen(&mut e);
     assert!(s.contains("one two"), "{s}");
-    assert!(s.contains("three …") || s.contains("three four …") || s.contains("…"), "{s}");
+    assert!(
+        s.contains("three …") || s.contains("three four …") || s.contains("…"),
+        "{s}"
+    );
 }
 
 // ----- final menus and toggling with the opening key ----------------------
@@ -590,7 +715,8 @@ fn log_merge_counts_repeats() {
 fn long_log_message_wraps_and_is_cut() {
     let (mut e, _) = app();
     e.set_size(20, 8);
-    let words = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi";
+    let words =
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi";
     e.log("LOG", words, false);
     let f = e.render();
     // the narrow variant has a 3-row log at the bottom
@@ -604,7 +730,14 @@ fn log_more_pages_with_any_key() {
     let src = APP.replace("log LOG history 50", "log LOG history 50 more");
     let (mut e, mut h) = app_with(model_of(&src));
     e.render();
-    e.log("LOG", &(0..10).map(|i| format!("l{i}")).collect::<Vec<_>>().join("\n"), false);
+    e.log(
+        "LOG",
+        &(0..10)
+            .map(|i| format!("l{i}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        false,
+    );
     let rows = e.render().rows();
     assert_eq!(rows[8].trim_end(), "l0");
     assert_eq!(rows[11].trim_end(), "--More--");
@@ -617,10 +750,19 @@ fn log_more_pages_with_any_key() {
 
 #[test]
 fn log_more_prompt_uses_log_text_key() {
-    let src = APP.replace("log LOG history 50", "log LOG history 50 more").replace("HELP Paina", "LOG.MORE --Lisää--\nHELP Paina");
+    let src = APP
+        .replace("log LOG history 50", "log LOG history 50 more")
+        .replace("HELP Paina", "LOG.MORE --Lisää--\nHELP Paina");
     let (mut e, _) = app_with(model_of(&src));
     e.render();
-    e.log("LOG", &(0..10).map(|i| format!("l{i}")).collect::<Vec<_>>().join("\n"), false);
+    e.log(
+        "LOG",
+        &(0..10)
+            .map(|i| format!("l{i}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        false,
+    );
     assert_eq!(e.render().row(11).trim_end(), "--Lisää--");
 }
 
@@ -639,11 +781,25 @@ fn ansi_colors_are_kept_and_drawn() {
     e.log("LOG", "\x1b[31mred\x1b[0m text", false);
     e.log("LOG", "\x1b[31mred\x1b[0m text", false);
     e.log("LOG", "red text", false);
-    assert_eq!(e.log_lines("LOG"), ["red text", "red text"], "same text, other colors: not merged");
+    assert_eq!(
+        e.log_lines("LOG"),
+        ["red text", "red text"],
+        "same text, other colors: not merged"
+    );
     let f = e.render();
-    let y = (0..f.height).find(|&y| f.row(y).starts_with("red text (×2)")).unwrap();
-    let red = Some(Style { fg: Some(Color::DarkRed), ..Default::default() });
-    assert_eq!((0..3).map(|x| f.get(x, y).unwrap().style).collect::<Vec<_>>(), [red; 3]);
+    let y = (0..f.height)
+        .find(|&y| f.row(y).starts_with("red text (×2)"))
+        .unwrap();
+    let red = Some(Style {
+        fg: Some(Color::DarkRed),
+        ..Default::default()
+    });
+    assert_eq!(
+        (0..3)
+            .map(|x| f.get(x, y).unwrap().style)
+            .collect::<Vec<_>>(),
+        [red; 3]
+    );
     assert_eq!(f.get(3, y).unwrap().style, None);
     assert_eq!(f.get(0, y + 1).unwrap().style, None, "the plain line");
 }
@@ -693,9 +849,27 @@ keys MAIN
 fn key_bound_commands_get_the_key() {
     let (mut e, mut h) = app_with(model_of(KEYED));
     typ(&mut e, &mut h, "2");
-    e.handle(&mut h, InputEvent::Key(KeyCode::F(9), Mods { shift: true, ..Default::default() }));
-    let keys = |r: &RunRequest| r.env.iter().find(|(k, _)| k == "KEY").map(|(_, v)| v.clone());
-    let got: Vec<(String, Option<String>)> = h.runs.iter().map(|r| (r.cmdline.clone(), keys(r))).collect();
+    e.handle(
+        &mut h,
+        InputEvent::Key(
+            KeyCode::F(9),
+            Mods {
+                shift: true,
+                ..Default::default()
+            },
+        ),
+    );
+    let keys = |r: &RunRequest| {
+        r.env
+            .iter()
+            .find(|(k, _)| k == "KEY")
+            .map(|(_, v)| v.clone())
+    };
+    let got: Vec<(String, Option<String>)> = h
+        .runs
+        .iter()
+        .map(|r| (r.cmdline.clone(), keys(r)))
+        .collect();
     assert_eq!(
         got,
         [
@@ -721,8 +895,19 @@ fn value_fields_draw_or_drop_ansi_colors() {
     e.set_var("GRID", Value::Text("5 \x1b[1;31m3\x1b[0m  .\nab".into()));
     e.update(&mut h);
     let f = e.render();
-    assert_eq!(f.row(0).trim_end(), "      5 3  .", "spacing kept, right aligned");
-    let red = Style { fg: Some(Color::DarkRed), attrs: crate::style::Attrs { bold: true, ..Default::default() }, ..Default::default() };
+    assert_eq!(
+        f.row(0).trim_end(),
+        "      5 3  .",
+        "spacing kept, right aligned"
+    );
+    let red = Style {
+        fg: Some(Color::DarkRed),
+        attrs: crate::style::Attrs {
+            bold: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
     assert_eq!(f.get(8, 0).unwrap().style, Some(red));
     assert_eq!(f.get(6, 0).unwrap().style, None);
     let plain = KEYED.replace("$GRID ansi right", "$GRID");
@@ -730,7 +915,11 @@ fn value_fields_draw_or_drop_ansi_colors() {
     e.set_var("GRID", Value::Text("5 \x1b[31m3\x1b[0m".into()));
     e.update(&mut h);
     let f = e.render();
-    assert_eq!(f.row(0).trim_end(), "5 3", "codes are removed without `ansi`");
+    assert_eq!(
+        f.row(0).trim_end(),
+        "5 3",
+        "codes are removed without `ansi`"
+    );
     assert!((0..12).all(|x| f.get(x, 0).unwrap().style.is_none()));
 }
 
@@ -773,17 +962,28 @@ fn grid_app() -> (Engine, TestHost) {
 }
 
 fn cursor(e: &Engine) -> (String, String) {
-    (e.var("ROW").unwrap().to_text(), e.var("COL").unwrap().to_text())
+    (
+        e.var("ROW").unwrap().to_text(),
+        e.var("COL").unwrap().to_text(),
+    )
 }
 
 #[test]
 fn grid_draws_cells_and_the_cursor() {
     let (mut e, _) = grid_app();
-    assert_eq!(cursor(&e), ("1".into(), "3".into()), "the cursor starts inside the grid");
+    assert_eq!(
+        cursor(&e),
+        ("1".into(), "3".into()),
+        "the cursor starts inside the grid"
+    );
     let f = e.render();
     assert_eq!(f.row(0).trim_end(), "1 2 3 │");
     assert_eq!(f.row(1).trim_end(), "4 . 6 │");
-    assert_eq!(f.get(4, 0).unwrap().role, Role::Selected, "the focused grid shows its cursor");
+    assert_eq!(
+        f.get(4, 0).unwrap().role,
+        Role::Selected,
+        "the focused grid shows its cursor"
+    );
     assert_eq!(f.get(0, 0).unwrap().role, Role::Field);
     assert_eq!(stack_names(&e).last().map(String::as_str), Some("GRID"));
 }
@@ -794,14 +994,23 @@ fn grid_keys_move_the_cursor_and_confirm_runs_then() {
     for k in ["j", "j", "h", "h", "h"] {
         typ(&mut e, &mut h, k);
     }
-    assert_eq!(cursor(&e), ("2".into(), "1".into()), "the cursor stops at the edges");
+    assert_eq!(
+        cursor(&e),
+        ("2".into(), "1".into()),
+        "the cursor stops at the edges"
+    );
     key(&mut e, &mut h, KeyCode::End);
     key(&mut e, &mut h, KeyCode::Up);
     assert_eq!(cursor(&e), ("1".into(), "3".into()));
     key(&mut e, &mut h, KeyCode::Enter);
     let run = h.runs.last().unwrap();
     assert_eq!(run.cmdline, "./pick.sh");
-    assert!(run.env.contains(&("ROW".into(), "1".into())) && run.env.contains(&("COL".into(), "3".into())), "{:?}", run.env);
+    assert!(
+        run.env.contains(&("ROW".into(), "1".into()))
+            && run.env.contains(&("COL".into(), "3".into())),
+        "{:?}",
+        run.env
+    );
 }
 
 #[test]
@@ -818,26 +1027,44 @@ fn grid_click_picks_then_confirms_a_cell() {
 
 #[test]
 fn grid_in_widget_and_serve_mode() {
-    let src = GRID_APP.replace("app G\n- termplate 0.1\n", "app G\n- termplate 0.1\n- layout MAIN\n");
+    let src = GRID_APP.replace(
+        "app G\n- termplate 0.1\n",
+        "app G\n- termplate 0.1\n- layout MAIN\n",
+    );
     let mut h = TestHost::new();
     let mut e = Engine::new(model_of(&src), Mode::Widget);
     e.set_size(40, 10);
     e.start_widget(&mut h, "BOARD").unwrap();
     typ(&mut e, &mut h, "j");
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("2 3".into()) }]);
-    assert!(h.runs.is_empty(), "widget mode prints the cell instead of `then`");
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("2 3".into())
+        }]
+    );
+    assert!(
+        h.runs.is_empty(),
+        "widget mode prints the cell instead of `then`"
+    );
     let mut e = Engine::new(model_of(&src), Mode::Serve);
     e.set_size(40, 10);
     e.start_widget(&mut h, "BOARD").unwrap();
     key(&mut e, &mut h, KeyCode::Enter);
-    assert!(e.take_effects().contains(&Effect::Event(Event::new("select", "BOARD", Some("1 3")))));
+    assert!(
+        e.take_effects()
+            .contains(&Effect::Event(Event::new("select", "BOARD", Some("1 3"))))
+    );
     assert!(h.runs.is_empty(), "the script handles the selection");
 }
 
 #[test]
 fn start_runs_once_before_the_first_screen() {
-    let src = GRID_APP.replace("app G\n- termplate 0.1\n", "app G\n- termplate 0.1\n- start PICK\n");
+    let src = GRID_APP.replace(
+        "app G\n- termplate 0.1\n",
+        "app G\n- termplate 0.1\n- start PICK\n",
+    );
     let (_, h) = app_with(model_of(&src));
     assert_eq!(h.runs.len(), 1);
     assert_eq!(h.runs[0].cmdline, "./pick.sh");
@@ -861,7 +1088,9 @@ fn texts_resolve_key_placeholders() {
 fn click_selects_and_confirms_menu_row_without_bindings() {
     let (mut e, mut h) = app();
     let f = e.render();
-    let y = (0..f.height).find(|&y| f.row(y).contains("Asetukset")).unwrap();
+    let y = (0..f.height)
+        .find(|&y| f.row(y).contains("Asetukset"))
+        .unwrap();
     e.handle(&mut h, InputEvent::click(25, y));
     assert_eq!(e.top().as_deref(), Some("SETTINGS"));
 }
@@ -890,7 +1119,14 @@ fn hover_highlights_and_wheel_scrolls() {
     e.render();
     e.handle(&mut h, InputEvent::MouseMove { x: 25, y: 2 });
     assert_eq!(cursor_key(&e, "MAIN_MENU"), "SETTINGS");
-    e.handle(&mut h, InputEvent::Mouse { binding: Binding::mouse(Mouse::WheelDown), x: 25, y: 0 });
+    e.handle(
+        &mut h,
+        InputEvent::Mouse {
+            binding: Binding::mouse(Mouse::WheelDown),
+            x: 25,
+            y: 0,
+        },
+    );
     assert_eq!(cursor_key(&e, "MAIN_MENU"), "QUIT");
     e.handle(&mut h, InputEvent::click(2, 10));
     assert_eq!(e.focused_target().as_deref(), Some("LOG"));
@@ -899,7 +1135,15 @@ fn hover_highlights_and_wheel_scrolls() {
 #[test]
 fn click_on_modal_panel_confirms() {
     let (mut e, mut h) = app();
-    e.perform(&mut h, &Action::Open { target: "HELP".into(), args: vec![], stack: false }, None);
+    e.perform(
+        &mut h,
+        &Action::Open {
+            target: "HELP".into(),
+            args: vec![],
+            stack: false,
+        },
+        None,
+    );
     e.render();
     e.handle(&mut h, InputEvent::click(30, 6));
     assert_eq!(e.top(), None);
@@ -907,7 +1151,10 @@ fn click_on_modal_panel_confirms() {
 
 #[test]
 fn mouse_off_setting_ignores_the_mouse() {
-    let src = APP.replace("log LOG history 50", "log LOG history 50\n\nsettings\n- mouse off");
+    let src = APP.replace(
+        "log LOG history 50",
+        "log LOG history 50\n\nsettings\n- mouse off",
+    );
     let (mut e, mut h) = app_with(model_of(&src));
     e.render();
     e.handle(&mut h, InputEvent::click(25, 2));
@@ -920,7 +1167,13 @@ fn mouse_off_setting_ignores_the_mouse() {
 fn widget_menu_returns_item_key() {
     let (mut e, mut h) = widget("MAIN_MENU");
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("BACKUP".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("BACKUP".into())
+        }]
+    );
     assert!(h.runs.is_empty(), "widget mode does not run commands");
 }
 
@@ -928,14 +1181,34 @@ fn widget_menu_returns_item_key() {
 fn widget_back_and_quit_codes() {
     let (mut e, mut h) = widget("MAIN_MENU");
     key(&mut e, &mut h, KeyCode::Backspace);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 1, output: None }], "backspace is back by default");
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 1,
+            output: None
+        }],
+        "backspace is back by default"
+    );
     let (mut e, mut h) = widget("MAIN_MENU");
     e.handle(&mut h, ctrl('q'));
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 2, output: None }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 2,
+            output: None
+        }]
+    );
     let (mut e, mut h) = widget("MAIN_MENU");
     key(&mut e, &mut h, KeyCode::End);
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 2, output: None }], "QUIT item");
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 2,
+            output: None
+        }],
+        "QUIT item"
+    );
 }
 
 #[test]
@@ -953,7 +1226,10 @@ fn widget_with_files(target: &str, files: &[&str]) -> (Engine, TestHost) {
     let mut h = TestHost::new();
     let mut e = Engine::new(model(), Mode::Widget);
     e.set_size(60, 20);
-    e.set_var("FILES", Value::List(files.iter().map(|s| s.to_string()).collect()));
+    e.set_var(
+        "FILES",
+        Value::List(files.iter().map(|s| s.to_string()).collect()),
+    );
     e.start_widget(&mut h, target).unwrap();
     (e, h)
 }
@@ -961,12 +1237,23 @@ fn widget_with_files(target: &str, files: &[&str]) -> (Engine, TestHost) {
 #[test]
 fn widget_list_sorted_with_letters() {
     let (mut e, mut h) = widget_with_files("FILE_LIST", &["b.log", "c.log", "a.log"]);
-    let keys: Vec<String> = e.menu_state("FILE_LIST").unwrap().rows().map(|r| r.key.clone()).collect();
+    let keys: Vec<String> = e
+        .menu_state("FILE_LIST")
+        .unwrap()
+        .rows()
+        .map(|r| r.key.clone())
+        .collect();
     assert_eq!(keys, ["c.log", "b.log", "a.log"], "sort desc");
     let s = screen(&mut e);
     assert!(s.contains("a c.log") && s.contains("b b.log"), "{s}");
     typ(&mut e, &mut h, "b");
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("b.log".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("b.log".into())
+        }]
+    );
 }
 
 #[test]
@@ -982,7 +1269,13 @@ fn widget_list_filter_and_multi() {
     key(&mut e, &mut h, KeyCode::Insert);
     assert!(screen(&mut e).contains("[x] auth.log"));
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("auth.log\nkern.log".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("auth.log\nkern.log".into())
+        }]
+    );
 }
 
 #[test]
@@ -993,7 +1286,13 @@ fn back_clears_filter_first() {
     assert_eq!(e.menu_state("PICK").unwrap().filter, "");
     assert!(e.take_effects().is_empty());
     key(&mut e, &mut h, KeyCode::Esc);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 1, output: None }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 1,
+            output: None
+        }]
+    );
 }
 
 #[test]
@@ -1004,14 +1303,31 @@ fn row_values_fill_the_row_text_key() {
     e.start_app(&mut h).unwrap();
     e.set_var("FILES", Value::List(vec!["a.log".into()]));
     let dir = Expr::bare("\"/var/log\"");
-    e.perform(&mut h, &Action::Open { target: "SIZES".into(), args: vec![(None, dir)], stack: false }, None);
-    assert!(screen(&mut e).contains("a.log in /var/log"), "menu parameter and ROW text");
+    e.perform(
+        &mut h,
+        &Action::Open {
+            target: "SIZES".into(),
+            args: vec![(None, dir)],
+            stack: false,
+        },
+        None,
+    );
+    assert!(
+        screen(&mut e).contains("a.log in /var/log"),
+        "menu parameter and ROW text"
+    );
 }
 
 #[test]
 fn empty_list_without_empty_text_is_not_opened() {
     let (mut e, _) = widget("FILE_LIST");
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 1, output: None }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 1,
+            output: None
+        }]
+    );
     assert_eq!(e.top(), None);
     let src = APP.replace("HELP Paina", "FILE_LIST.EMPTY Ei tiedostoja\nHELP Paina");
     let mut h = TestHost::new();
@@ -1023,7 +1339,10 @@ fn empty_list_without_empty_text_is_not_opened() {
 #[test]
 fn widget_input_edit_validate_and_return() {
     let (mut e, mut h) = widget("TARGET_DIR");
-    assert!(screen(&mut e).contains("/mnt/backup"), "starts with current value");
+    assert!(
+        screen(&mut e).contains("/mnt/backup"),
+        "starts with current value"
+    );
     for _ in 0.."/mnt/backup".len() {
         key(&mut e, &mut h, KeyCode::Backspace);
     }
@@ -1037,7 +1356,13 @@ fn widget_input_edit_validate_and_return() {
     }
     typ(&mut e, &mut h, "/ok");
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("/ok".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("/ok".into())
+        }]
+    );
 }
 
 #[test]
@@ -1067,7 +1392,13 @@ fn number_input_rejects_letters_and_checks_range() {
     assert!(screen(&mut e).contains("12 is outside 1..9"));
     key(&mut e, &mut h, KeyCode::Backspace);
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("1".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("1".into())
+        }]
+    );
 }
 
 #[test]
@@ -1075,7 +1406,13 @@ fn choice_input_cycles_options() {
     let (mut e, mut h) = widget("MODE_IN");
     key(&mut e, &mut h, KeyCode::Right);
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("safe".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("safe".into())
+        }]
+    );
 }
 
 #[test]
@@ -1109,7 +1446,14 @@ fn serve() -> (Engine, TestHost) {
 fn serve_select_emits_event_without_running() {
     let (mut e, mut h) = serve();
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Event(Event::new("select", "MAIN_MENU", Some("BACKUP")))]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Event(Event::new(
+            "select",
+            "MAIN_MENU",
+            Some("BACKUP")
+        ))]
+    );
     assert!(h.runs.is_empty());
 }
 
@@ -1119,34 +1463,65 @@ fn serve_builtin_actions_still_run() {
     key(&mut e, &mut h, KeyCode::Down);
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(e.top().as_deref(), Some("SETTINGS"));
-    assert_eq!(e.take_effects(), [Effect::Event(Event::new("select", "MAIN_MENU", Some("SETTINGS")))]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Event(Event::new(
+            "select",
+            "MAIN_MENU",
+            Some("SETTINGS")
+        ))]
+    );
     key(&mut e, &mut h, KeyCode::Esc);
-    assert_eq!(e.take_effects(), [Effect::Event(Event::new("closed", "SETTINGS", None))]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Event(Event::new("closed", "SETTINGS", None))]
+    );
 }
 
 #[test]
 fn serve_root_back_emits_closed_and_quits() {
     let (mut e, mut h) = serve();
     key(&mut e, &mut h, KeyCode::Esc);
-    assert_eq!(e.take_effects(), [Effect::Event(Event::new("closed", "MAIN_MENU", None)), Effect::Quit]);
+    assert_eq!(
+        e.take_effects(),
+        [
+            Effect::Event(Event::new("closed", "MAIN_MENU", None)),
+            Effect::Quit
+        ]
+    );
 }
 
 #[test]
 fn serve_messages_from_host() {
     let (mut e, mut h) = serve();
-    e.apply(&mut h, parse_host_line("set TARGET /srv").unwrap()).unwrap();
+    e.apply(&mut h, parse_host_line("set TARGET /srv").unwrap())
+        .unwrap();
     assert_eq!(e.var("TARGET"), Some(&Value::Text("/srv".into())));
-    assert!(e.apply(&mut h, parse_host_line("set NOPE x").unwrap()).is_err());
-    assert!(e.apply(&mut h, parse_host_line("set LEVEL 99").unwrap()).is_err());
-    e.apply(&mut h, parse_host_line("log hello\\nworld").unwrap()).unwrap();
-    e.apply(&mut h, parse_host_line("log LOG third").unwrap()).unwrap();
+    assert!(
+        e.apply(&mut h, parse_host_line("set NOPE x").unwrap())
+            .is_err()
+    );
+    assert!(
+        e.apply(&mut h, parse_host_line("set LEVEL 99").unwrap())
+            .is_err()
+    );
+    e.apply(&mut h, parse_host_line("log hello\\nworld").unwrap())
+        .unwrap();
+    e.apply(&mut h, parse_host_line("log LOG third").unwrap())
+        .unwrap();
     assert_eq!(e.log_lines("LOG"), ["hello", "world", "third"]);
-    e.apply(&mut h, parse_host_line("open SETTINGS").unwrap()).unwrap();
+    e.apply(&mut h, parse_host_line("open SETTINGS").unwrap())
+        .unwrap();
     assert_eq!(e.top().as_deref(), Some("SETTINGS"));
-    e.apply(&mut h, parse_host_line("close SETTINGS").unwrap()).unwrap();
+    e.apply(&mut h, parse_host_line("close SETTINGS").unwrap())
+        .unwrap();
     assert_eq!(e.top().as_deref(), Some("MAIN_MENU"));
-    assert!(e.apply(&mut h, parse_host_line("close SETTINGS").unwrap()).is_err());
-    e.apply(&mut h, parse_host_line("busy on").unwrap()).unwrap();
+    assert!(
+        e.apply(&mut h, parse_host_line("close SETTINGS").unwrap())
+            .is_err()
+    );
+    e.apply(&mut h, parse_host_line("busy on").unwrap())
+        .unwrap();
     assert!(e.busy());
     e.apply(&mut h, parse_host_line("quit").unwrap()).unwrap();
     assert_eq!(e.take_effects().last(), Some(&Effect::Quit));
@@ -1159,7 +1534,10 @@ fn serve_key_bound_command_emits_key_event() {
     e.set_size(60, 12);
     e.start_app(&mut h).unwrap();
     typ(&mut e, &mut h, "b");
-    assert_eq!(e.take_effects(), [Effect::Event(Event::new("key", "BACKUP", None))]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Event(Event::new("key", "BACKUP", None))]
+    );
     assert!(h.runs.is_empty());
 }
 
@@ -1169,7 +1547,10 @@ fn serve_password_input_event_hides_value() {
     e.apply(&mut h, HostMsg::Open("PASSWORD".into())).unwrap();
     typ(&mut e, &mut h, "s3cret");
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Event(Event::new("input", "PASSWORD", None))]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Event(Event::new("input", "PASSWORD", None))]
+    );
     assert_eq!(e.var("PASS"), Some(&Value::Text("s3cret".into())));
 }
 
@@ -1177,7 +1558,10 @@ fn serve_password_input_event_hides_value() {
 fn emit_action_produces_event() {
     let (mut e, mut h) = app();
     e.perform(&mut h, &Action::Emit("PING".into()), None);
-    assert_eq!(e.take_effects(), [Effect::Event(Event::new("emit", "PING", None))]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Event(Event::new("emit", "PING", None))]
+    );
 }
 
 // ----- helpers --------------------------------------------------------------------
@@ -1185,9 +1569,21 @@ fn emit_action_produces_event() {
 #[test]
 fn column_width_distribution() {
     let cols = vec![
-        Column { name: "A".into(), width: None, align: Align::Left },
-        Column { name: "B".into(), width: Some(8), align: Align::Right },
-        Column { name: "C".into(), width: None, align: Align::Left },
+        Column {
+            name: "A".into(),
+            width: None,
+            align: Align::Left,
+        },
+        Column {
+            name: "B".into(),
+            width: Some(8),
+            align: Align::Right,
+        },
+        Column {
+            name: "C".into(),
+            width: None,
+            align: Align::Left,
+        },
     ];
     assert_eq!(column_widths(&cols, 30), [10, 8, 10]);
     assert_eq!(column_widths(&cols, 31), [10, 8, 11]);
@@ -1225,13 +1621,25 @@ fn background_app(src: &str) -> (Engine, TestHost) {
 #[test]
 fn background_command_streams_to_log_and_ends() {
     let (mut e, mut h) = background_app(APP);
-    h.run_results.insert("./backup.sh".into(), Outcome { stdout: "step 1\nstep 2\n".into(), ..Default::default() });
+    h.run_results.insert(
+        "./backup.sh".into(),
+        Outcome {
+            stdout: "step 1\nstep 2\n".into(),
+            ..Default::default()
+        },
+    );
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(h.runs.len(), 1);
     assert!(e.has_jobs() && e.busy());
-    assert!(e.log_lines("LOG").is_empty(), "nothing before the command writes");
+    assert!(
+        e.log_lines("LOG").is_empty(),
+        "nothing before the command writes"
+    );
     let s = screen(&mut e);
-    assert!(s.lines().any(|l| l.ends_with('|')), "spinner in the menu area: {s}");
+    assert!(
+        s.lines().any(|l| l.ends_with('|')),
+        "spinner in the menu area: {s}"
+    );
     h.finish(h.last_job().unwrap());
     e.poll_jobs(&mut h);
     assert_eq!(e.log_lines("LOG"), ["step 1", "step 2"]);
@@ -1244,7 +1652,11 @@ fn ui_keeps_working_while_a_command_runs() {
     key(&mut e, &mut h, KeyCode::Enter);
     key(&mut e, &mut h, KeyCode::Down);
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.top().as_deref(), Some("SETTINGS"), "menus open while BACKUP runs");
+    assert_eq!(
+        e.top().as_deref(),
+        Some("SETTINGS"),
+        "menus open while BACKUP runs"
+    );
     assert!(e.has_jobs());
 }
 
@@ -1259,7 +1671,10 @@ fn same_command_is_not_started_twice() {
 
 #[test]
 fn back_cancels_the_running_command_without_continuing_the_chain() {
-    let src = APP.replace("- env TARGET=$TARGET\n- output LOG", "- env TARGET=$TARGET\n- output LOG\n- then set USED 100\n- on_error set USED 1");
+    let src = APP.replace(
+        "- env TARGET=$TARGET\n- output LOG",
+        "- env TARGET=$TARGET\n- output LOG\n- then set USED 100\n- on_error set USED 1",
+    );
     let (mut e, mut h) = background_app(&src);
     key(&mut e, &mut h, KeyCode::Enter);
     let job = h.last_job().unwrap();
@@ -1268,7 +1683,11 @@ fn back_cancels_the_running_command_without_continuing_the_chain() {
     h.finish(job);
     e.poll_jobs(&mut h);
     assert_eq!(e.log_lines("LOG"), ["BACKUP cancelled"]);
-    assert_eq!(e.var("USED"), Some(&Value::Number(40.0)), "neither then nor on_error ran");
+    assert_eq!(
+        e.var("USED"),
+        Some(&Value::Number(40.0)),
+        "neither then nor on_error ran"
+    );
     key(&mut e, &mut h, KeyCode::Esc);
     assert_eq!(h.cancelled, [job], "nothing left to cancel");
 }
@@ -1289,25 +1708,47 @@ fn back_closes_a_modal_before_cancelling_a_command_from_elsewhere() {
 #[test]
 fn chain_and_into_continue_when_the_command_ends() {
     let (mut e, mut h) = background_app(APP);
-    h.run_results.insert("whoami".into(), Outcome { stdout: "seppo\n".into(), ..Default::default() });
+    h.run_results.insert(
+        "whoami".into(),
+        Outcome {
+            stdout: "seppo\n".into(),
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "WHOAMI", None);
     assert_eq!(e.var("OUT"), Some(&Value::Text(String::new())));
     h.finish(h.last_job().unwrap());
     e.poll_jobs(&mut h);
     assert_eq!(e.var("OUT"), Some(&Value::Text("seppo".into())));
 
-    h.run_results.insert("./restore.sh".into(), Outcome { status: 2, ..Default::default() });
+    h.run_results.insert(
+        "./restore.sh".into(),
+        Outcome {
+            status: 2,
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "RESTORE", None);
     key(&mut e, &mut h, KeyCode::Enter);
     h.finish(h.last_job().unwrap());
     e.poll_jobs(&mut h);
-    assert_eq!(e.top().as_deref(), Some("DONE"), "on_error after the command ended");
+    assert_eq!(
+        e.top().as_deref(),
+        Some("DONE"),
+        "on_error after the command ended"
+    );
 }
 
 #[test]
 fn background_output_without_area_shows_at_the_end() {
     let (mut e, mut h) = background_app(APP);
-    h.run_results.insert("./show.sh".into(), Outcome { stdout: "hello\n".into(), ..Default::default() });
+    h.run_results.insert(
+        "./show.sh".into(),
+        Outcome {
+            stdout: "hello\n".into(),
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "SHOW", None);
     assert_eq!(e.top(), None);
     h.finish(h.last_job().unwrap());
@@ -1319,7 +1760,13 @@ fn background_output_without_area_shows_at_the_end() {
 // ----- numbered areas (spec §4) ----------------------------------------------
 
 fn alt(c: char) -> InputEvent {
-    InputEvent::Key(KeyCode::Char(c), Mods { alt: true, ..Default::default() })
+    InputEvent::Key(
+        KeyCode::Char(c),
+        Mods {
+            alt: true,
+            ..Default::default()
+        },
+    )
 }
 
 #[test]
@@ -1332,26 +1779,48 @@ fn focus_by_area_number_in_legend_order() {
     key(&mut e, &mut h, KeyCode::F(1));
     assert_eq!(e.focused_target().as_deref(), Some("MAIN_MENU"));
     e.handle(&mut h, alt('9'));
-    assert_eq!(e.focused_target().as_deref(), Some("MAIN_MENU"), "no area 9");
+    assert_eq!(
+        e.focused_target().as_deref(),
+        Some("MAIN_MENU"),
+        "no area 9"
+    );
 }
 
 #[test]
 fn focus_action_in_keys_and_menus() {
-    let src = APP.replace("keys MAIN\n- BACKUP b", "keys MAIN\n- BACKUP b\n- focus 2 g\n\nmenu JUMP\n- LOGS focus 2");
+    let src = APP.replace(
+        "keys MAIN\n- BACKUP b",
+        "keys MAIN\n- BACKUP b\n- focus 2 g\n\nmenu JUMP\n- LOGS focus 2",
+    );
     let (mut e, mut h) = app_with(model_of(&src));
     typ(&mut e, &mut h, "g");
     assert_eq!(e.focused_target().as_deref(), Some("LOG"));
-    assert!(e.model.keymap.any_binding_for("focus 1").is_some(), "other numbers keep their defaults");
-    assert!(e.model.keymap.any_binding_for("focus 2").is_some_and(|b| b.to_string() == "g"));
+    assert!(
+        e.model.keymap.any_binding_for("focus 1").is_some(),
+        "other numbers keep their defaults"
+    );
+    assert!(
+        e.model
+            .keymap
+            .any_binding_for("focus 2")
+            .is_some_and(|b| b.to_string() == "g")
+    );
     let bad = APP.replace("keys MAIN\n- BACKUP b", "keys MAIN\n- focus 10 g");
-    let blocks: Vec<_> = parse("app.termplate", &bad).unwrap().blocks().cloned().collect();
+    let blocks: Vec<_> = parse("app.termplate", &bad)
+        .unwrap()
+        .blocks()
+        .cloned()
+        .collect();
     let err = Model::build(blocks, &mut TestHost::new()).unwrap_err();
     assert!(err.to_string().contains("area number 1-9"), "{err}");
 }
 
 #[test]
 fn area_numbers_in_borders() {
-    let src = APP.replace("log LOG history 50", "log LOG history 50\n\npanels\n- LOG border single\n\nsettings\n- area_numbers on");
+    let src = APP.replace(
+        "log LOG history 50",
+        "log LOG history 50\n\npanels\n- LOG border single\n\nsettings\n- area_numbers on",
+    );
     let (mut e, _) = app_with(model_of(&src));
     let s = screen(&mut e);
     assert!(s.lines().any(|l| l.starts_with("┌2")), "{s}");
@@ -1361,7 +1830,12 @@ fn area_numbers_in_borders() {
 
 fn path_input() -> (Engine, TestHost) {
     let (mut e, mut h) = app();
-    h.paths = vec!["/mnt/backup/".into(), "/mnt/backups/".into(), "/mnt/data/".into(), "/srv/".into()];
+    h.paths = vec![
+        "/mnt/backup/".into(),
+        "/mnt/backups/".into(),
+        "/mnt/data/".into(),
+        "/srv/".into(),
+    ];
     e.perform_named(&mut h, "open TARGET_DIR");
     assert_eq!(e.top().as_deref(), Some("TARGET_DIR"));
     (e, h)
@@ -1375,8 +1849,16 @@ fn tab_completes_the_common_prefix() {
     }
     typ(&mut e, &mut h, "/s");
     key(&mut e, &mut h, KeyCode::Tab);
-    assert!(screen(&mut e).contains("/srv/"), "single match: {}", screen(&mut e));
-    assert_eq!(e.top().as_deref(), Some("TARGET_DIR"), "tab is not next_area in an input");
+    assert!(
+        screen(&mut e).contains("/srv/"),
+        "single match: {}",
+        screen(&mut e)
+    );
+    assert_eq!(
+        e.top().as_deref(),
+        Some("TARGET_DIR"),
+        "tab is not next_area in an input"
+    );
     for _ in 0..5 {
         key(&mut e, &mut h, KeyCode::Backspace);
     }
@@ -1390,7 +1872,11 @@ fn second_tab_lists_matches_and_choice_fills_the_input() {
     let (mut e, mut h) = path_input();
     // the input starts with /mnt/backup: matches /mnt/backup/ and /mnt/backups/
     key(&mut e, &mut h, KeyCode::Tab);
-    assert_eq!(e.top().as_deref(), Some("TARGET_DIR"), "common prefix was already typed");
+    assert_eq!(
+        e.top().as_deref(),
+        Some("TARGET_DIR"),
+        "common prefix was already typed"
+    );
     key(&mut e, &mut h, KeyCode::Tab);
     assert_eq!(e.top().as_deref(), Some(COMPLETE_MENU));
     assert!(screen(&mut e).contains("/mnt/backups/"));
@@ -1423,7 +1909,12 @@ fn load_warnings_go_to_the_first_log() {
     let src = APP.replace("panel HELP\nhhhhhhhhhh", "panel HELP\nhhhhhhhhhh 日");
     let (e, _) = app_with(model_of(&src));
     let lines = e.log_lines("LOG");
-    assert!(lines.iter().any(|l| l.starts_with("warning: ") && l.contains("wide character")), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("warning: ") && l.contains("wide character")),
+        "{lines:?}"
+    );
 }
 
 // ----- key commands on list rows, input `then` ---------------------------------
@@ -1431,20 +1922,37 @@ fn load_warnings_go_to_the_first_log() {
 #[test]
 fn key_bound_command_gets_the_selected_row_as_it() {
     let src = APP
-        .replace("command SHOW\n- run ./show.sh", "command SHOW\n- confirm SHOW.CONFIRM\n- run ./show.sh\n\nkeys MENU\n- SHOW v")
-        .replace("log LOG history 50", "log LOG history 50\n\ntext fi\nSHOW.CONFIRM Show {IT}?");
+        .replace(
+            "command SHOW\n- run ./show.sh",
+            "command SHOW\n- confirm SHOW.CONFIRM\n- run ./show.sh\n\nkeys MENU\n- SHOW v",
+        )
+        .replace(
+            "log LOG history 50",
+            "log LOG history 50\n\ntext fi\nSHOW.CONFIRM Show {IT}?",
+        );
     let (mut e, mut h) = app_with(model_of(&src));
     e.set_var("FILES", Value::List(vec!["a.log".into(), "b.log".into()]));
     e.perform_named(&mut h, "open FILE_LIST");
     typ(&mut e, &mut h, "v");
-    assert!(screen(&mut e).contains("Show b.log?"), "sorted desc, first row: {}", screen(&mut e));
+    assert!(
+        screen(&mut e).contains("Show b.log?"),
+        "sorted desc, first row: {}",
+        screen(&mut e)
+    );
     key(&mut e, &mut h, KeyCode::Enter);
-    assert!(h.runs[0].env.contains(&("IT".into(), "b.log".into())), "{:?}", h.runs[0].env);
+    assert!(
+        h.runs[0].env.contains(&("IT".into(), "b.log".into())),
+        "{:?}",
+        h.runs[0].env
+    );
 }
 
 #[test]
 fn input_then_runs_after_a_valid_value() {
-    let src = APP.replace("- error TARGET_DIR.INVALID", "- error TARGET_DIR.INVALID\n- then BACKUP");
+    let src = APP.replace(
+        "- error TARGET_DIR.INVALID",
+        "- error TARGET_DIR.INVALID\n- then BACKUP",
+    );
     let (mut e, mut h) = app_with(model_of(&src));
     e.perform_named(&mut h, "open TARGET_DIR");
     key(&mut e, &mut h, KeyCode::Enter);
@@ -1455,12 +1963,22 @@ fn input_then_runs_after_a_valid_value() {
     typ(&mut e, &mut h, "/ok");
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(h.runs.len(), 1);
-    assert_eq!(h.runs[0].env.iter().find(|(k, _)| k == "TARGET").map(|(_, v)| v.as_str()), Some("/ok"));
+    assert_eq!(
+        h.runs[0]
+            .env
+            .iter()
+            .find(|(k, _)| k == "TARGET")
+            .map(|(_, v)| v.as_str()),
+        Some("/ok")
+    );
 }
 
 #[test]
 fn kept_list_clears_its_filter_after_a_choice() {
-    let src = APP.replace("menu PICK list\n- source $FILES\n- filter\n- multi", "menu PICK list\n- source $FILES\n- filter\n- keep\n- then set OUT $it");
+    let src = APP.replace(
+        "menu PICK list\n- source $FILES\n- filter\n- multi",
+        "menu PICK list\n- source $FILES\n- filter\n- keep\n- then set OUT $it",
+    );
     let (mut e, mut h) = app_with(model_of(&src));
     e.set_var("FILES", Value::List(vec!["alpha".into(), "beta".into()]));
     e.perform_named(&mut h, "open PICK");
@@ -1477,7 +1995,13 @@ fn select_marks_and_moves_down() {
     key(&mut e, &mut h, KeyCode::Insert);
     key(&mut e, &mut h, KeyCode::Insert);
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("a\nb".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("a\nb".into())
+        }]
+    );
 }
 
 // ----- inputs in layout areas, `clear`, `stop` --------------------------------
@@ -1524,7 +2048,11 @@ fn layout_input_edits_in_place_and_clears_after_then() {
     assert_eq!(e.focused_target().as_deref(), Some("ASK_LINE"));
     typ(&mut e, &mut h, "hello");
     let f = e.render();
-    assert!(f.rows().iter().any(|r| r.starts_with("hello")), "{:?}", f.rows());
+    assert!(
+        f.rows().iter().any(|r| r.starts_with("hello")),
+        "{:?}",
+        f.rows()
+    );
     assert_eq!(f.cursor, Some((5, f.height - 1)));
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(h.runs[0].env, [("PROMPT".to_string(), "hello".to_string())]);
@@ -1558,9 +2086,13 @@ fn stop_cancels_a_running_command() {
 
 #[test]
 fn widget_files_take_menu_items_without_actions() {
-    let src = "menu MAIN_MENU\n- BACKUP \"Varmuuskopioi\"\n- RESTORE \"Palauta\"\n- QUIT \"Lopeta\"\n";
+    let src =
+        "menu MAIN_MENU\n- BACKUP \"Varmuuskopioi\"\n- RESTORE \"Palauta\"\n- QUIT \"Lopeta\"\n";
     let fs = crate::loader::MemFs::new().with("-", src);
-    assert!(crate::load(&fs, "-", &[], &mut TestHost::new()).is_err(), "an app needs the commands");
+    assert!(
+        crate::load(&fs, "-", &[], &mut TestHost::new()).is_err(),
+        "an app needs the commands"
+    );
     let m = crate::load_widget(&fs, "-", None, &[], &mut TestHost::new()).unwrap();
     let mut host = TestHost::new();
     let mut e = Engine::new(m, Mode::Widget);
@@ -1569,7 +2101,10 @@ fn widget_files_take_menu_items_without_actions() {
     key(&mut e, &mut host, KeyCode::Down);
     key(&mut e, &mut host, KeyCode::Enter);
     assert!(host.runs.is_empty());
-    assert!(e.take_effects().contains(&Effect::Exit { code: 0, output: Some("RESTORE".into()) }));
+    assert!(e.take_effects().contains(&Effect::Exit {
+        code: 0,
+        output: Some("RESTORE".into())
+    }));
 }
 
 const SCRIPTED: &str = r#"app S
@@ -1621,7 +2156,9 @@ fn scripts_run_with_their_interpreter() {
 
 #[test]
 fn command_timeout_overrides_the_setting() {
-    let src = SCRIPTED.replace("- then MONITOR\n", "- then MONITOR\n- timeout 90s\n").replace("vars\n", "settings\n- timeout 5s\n\nvars\n");
+    let src = SCRIPTED
+        .replace("- then MONITOR\n", "- then MONITOR\n- timeout 90s\n")
+        .replace("vars\n", "settings\n- timeout 5s\n\nvars\n");
     let (mut e, mut h) = background_app(&src);
     e.run_command(&mut h, "COPY", None);
     e.run_command(&mut h, "FAILED", None);
@@ -1633,16 +2170,34 @@ fn command_timeout_overrides_the_setting() {
 fn window_commands_are_started_and_forgotten() {
     let (mut e, mut h) = background_app(SCRIPTED);
     e.set_var("PASS", Value::Text("pw".into()));
-    h.run_results.insert("htop".into(), Outcome { status: 0, stderr: "no window could be opened\n".into(), ..Default::default() });
+    h.run_results.insert(
+        "htop".into(),
+        Outcome {
+            status: 0,
+            stderr: "no window could be opened\n".into(),
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "MONITOR", None);
     let req = h.runs.last().unwrap();
     assert_eq!(req.window, Some(crate::host::Window::Popup));
     assert_eq!(req.timeout, None);
     assert!(req.env.contains(&("PASS".into(), "pw".into())));
     assert!(!e.has_jobs(), "Termplate does not wait for a window");
-    assert_eq!(e.log_lines("LOG"), ["no window could be opened"], "the host's warning is logged");
+    assert_eq!(
+        e.log_lines("LOG"),
+        ["no window could be opened"],
+        "the host's warning is logged"
+    );
     // on_error runs only when the window did not open
-    h.run_results.insert("htop".into(), Outcome { status: 1, stderr: "cannot open a window: tmux failed".into(), ..Default::default() });
+    h.run_results.insert(
+        "htop".into(),
+        Outcome {
+            status: 1,
+            stderr: "cannot open a window: tmux failed".into(),
+            ..Default::default()
+        },
+    );
     e.run_command(&mut h, "MONITOR", None);
     assert_eq!(h.runs.last().unwrap().cmdline, "echo failed");
 }
@@ -1662,7 +2217,12 @@ fn async_app() -> (Engine, TestHost) {
 #[test]
 fn panel_values_arrive_in_the_background() {
     let (mut e, mut h) = async_app();
-    assert_eq!(h.evals.len(), 2, "STATUS and MAIN_MENU queued: {:?}", h.evals.iter().map(|x| x.0).collect::<Vec<_>>());
+    assert_eq!(
+        h.evals.len(),
+        2,
+        "STATUS and MAIN_MENU queued: {:?}",
+        h.evals.iter().map(|x| x.0).collect::<Vec<_>>()
+    );
     assert!(!screen(&mut e).contains("Tue"), "not yet");
     assert!(e.has_jobs(), "the loop keeps polling");
     h.finish_evals();
@@ -1678,7 +2238,11 @@ fn a_running_evaluation_is_not_started_again() {
     e.tick(&mut h, Instant::now() + Duration::from_secs(5));
     e.tick(&mut h, Instant::now() + Duration::from_secs(10));
     assert_eq!(h.evals.len(), queued, "refresh skipped while pending");
-    assert_eq!(e.next_refresh(), None, "a pending panel does not make the loop spin");
+    assert_eq!(
+        e.next_refresh(),
+        None,
+        "a pending panel does not make the loop spin"
+    );
 }
 
 #[test]
@@ -1689,10 +2253,17 @@ fn a_change_during_evaluation_evaluates_again_afterwards() {
     let queued = h.evals.len();
     h.finish_evals();
     e.poll_jobs(&mut h);
-    assert_eq!(h.evals.len(), 2, "stale STATUS and MAIN_MENU asked again (was {queued})");
+    assert_eq!(
+        h.evals.len(),
+        2,
+        "stale STATUS and MAIN_MENU asked again (was {queued})"
+    );
     h.finish_evals();
     e.poll_jobs(&mut h);
-    assert!(h.evals.is_empty(), "results alone do not start another round");
+    assert!(
+        h.evals.is_empty(),
+        "results alone do not start another round"
+    );
 }
 
 #[test]
@@ -1712,7 +2283,11 @@ fn opening_a_menu_evaluates_it_at_once() {
     h.finish_evals();
     e.poll_jobs(&mut h);
     e.perform_named(&mut h, "open FILE_LIST");
-    assert_eq!(e.menu_state("FILE_LIST").unwrap().total(), 1, "rows before the first draw");
+    assert_eq!(
+        e.menu_state("FILE_LIST").unwrap().total(),
+        1,
+        "rows before the first draw"
+    );
 }
 
 // ----- forms (spec §8) ----------------------------------------------------------
@@ -1802,15 +2377,26 @@ fn form_fields_are_edited_in_place_and_submitted_together() {
     key(&mut e, &mut h, KeyCode::Down);
     typ(&mut e, &mut h, "pw");
     let s = screen(&mut e);
-    assert!(s.contains("ann") && s.contains("41") && s.contains("**") && !s.contains("pw"), "{s}");
+    assert!(
+        s.contains("ann") && s.contains("41") && s.contains("**") && !s.contains("pw"),
+        "{s}"
+    );
     assert!(s.contains("New user"), "title on the border: {s}");
-    assert!(h.runs.is_empty(), "nothing runs before the one confirmation");
+    assert!(
+        h.runs.is_empty(),
+        "nothing runs before the one confirmation"
+    );
     key(&mut e, &mut h, KeyCode::Enter);
     assert_eq!(e.top(), None, "the modal form closed");
     assert_eq!(e.var("USER"), Some(&Value::Text("ann".into())));
     assert_eq!(e.var("AGE"), Some(&Value::Number(41.0)));
     let run = &h.runs[0];
-    assert!(run.env.contains(&("USER".into(), "ann".into())) && run.env.contains(&("AGE".into(), "41".into())), "{:?}", run.env);
+    assert!(
+        run.env.contains(&("USER".into(), "ann".into()))
+            && run.env.contains(&("AGE".into(), "41".into())),
+        "{:?}",
+        run.env
+    );
     assert_eq!(run.stdin.as_deref(), Some("pw"));
 }
 
@@ -1821,7 +2407,10 @@ fn form_validation_stops_at_the_first_bad_field() {
     assert_eq!(e.top().as_deref(), Some("NEW_USER"));
     assert!(screen(&mut e).contains("Name is required"));
     typ(&mut e, &mut h, "bo");
-    assert!(!screen(&mut e).contains("Name is required"), "typing clears the message");
+    assert!(
+        !screen(&mut e).contains("Name is required"),
+        "typing clears the message"
+    );
     key(&mut e, &mut h, KeyCode::Tab);
     typ(&mut e, &mut h, "0");
     key(&mut e, &mut h, KeyCode::Up);
@@ -1829,8 +2418,16 @@ fn form_validation_stops_at_the_first_bad_field() {
     assert!(h.runs.is_empty(), "300 is out of range");
     let f = e.render();
     let (_, y) = f.cursor.unwrap();
-    assert!(f.row(y).contains("300"), "cursor moved to the age field: {:?}", f.rows());
-    assert_eq!(e.var("USER"), Some(&Value::Text(String::new())), "no field is stored when one is bad");
+    assert!(
+        f.row(y).contains("300"),
+        "cursor moved to the age field: {:?}",
+        f.rows()
+    );
+    assert_eq!(
+        e.var("USER"),
+        Some(&Value::Text(String::new())),
+        "no field is stored when one is bad"
+    );
 }
 
 #[test]
@@ -1865,10 +2462,18 @@ fn layout_form_tabs_on_to_the_next_area_after_its_last_field() {
     key(&mut e, &mut h, KeyCode::Tab);
     assert_eq!(e.focused_target().as_deref(), Some("NEW_USER"));
     key(&mut e, &mut h, KeyCode::Tab);
-    assert_eq!(e.focused_target().as_deref(), Some("LOG"), "past the last field");
+    assert_eq!(
+        e.focused_target().as_deref(),
+        Some("LOG"),
+        "past the last field"
+    );
     key(&mut e, &mut h, KeyCode::Tab);
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.var("USER"), Some(&Value::Text("kim".into())), "edits survived leaving the area");
+    assert_eq!(
+        e.var("USER"),
+        Some(&Value::Text("kim".into())),
+        "edits survived leaving the area"
+    );
     assert_eq!(h.runs.len(), 1);
 }
 
@@ -1876,11 +2481,18 @@ fn layout_form_tabs_on_to_the_next_area_after_its_last_field() {
 fn clicking_a_field_picks_it() {
     let (mut e, mut h) = modal_form();
     let f = e.render();
-    let y = (0..f.height).rev().find(|&y| f.row(y).contains("Secret")).unwrap();
+    let y = (0..f.height)
+        .rev()
+        .find(|&y| f.row(y).contains("Secret"))
+        .unwrap();
     let x = f.row(y).find("Secret").unwrap() + 8;
     e.handle(&mut h, InputEvent::click(x, y));
     typ(&mut e, &mut h, "k");
-    assert_eq!(e.top().as_deref(), Some("NEW_USER"), "a click does not submit a form");
+    assert_eq!(
+        e.top().as_deref(),
+        Some("NEW_USER"),
+        "a click does not submit a form"
+    );
     let f = e.render();
     assert_eq!(f.cursor.map(|c| c.1), Some(y));
 }
@@ -1893,7 +2505,13 @@ fn widget_form_prints_values_in_field_order() {
     key(&mut e, &mut h, KeyCode::Tab);
     typ(&mut e, &mut h, "x");
     key(&mut e, &mut h, KeyCode::Enter);
-    assert_eq!(e.take_effects(), [Effect::Exit { code: 0, output: Some("lee\n30\nx".into()) }]);
+    assert_eq!(
+        e.take_effects(),
+        [Effect::Exit {
+            code: 0,
+            output: Some("lee\n30\nx".into())
+        }]
+    );
     assert!(h.runs.is_empty(), "widget mode does not run then");
 }
 
@@ -1912,14 +2530,29 @@ fn serve_form_reports_inputs_then_submit() {
             _ => None,
         })
         .collect();
-    assert_eq!(events, ["input USER_IN rae", "input AGE_IN 30", "input SECRET_IN", "submit NEW_USER"]);
+    assert_eq!(
+        events,
+        [
+            "input USER_IN rae",
+            "input AGE_IN 30",
+            "input SECRET_IN",
+            "submit NEW_USER"
+        ]
+    );
     assert!(h.runs.is_empty(), "the coprocess runs commands");
 }
 
 #[test]
 fn then_needs_input_fields() {
     let src = "app A\n- termplate 0.1\n\npanel P then quit\nxx\n\nlegend:\n- x text P.X\n";
-    let blocks: Vec<_> = parse("app.termplate", src).unwrap().blocks().cloned().collect();
+    let blocks: Vec<_> = parse("app.termplate", src)
+        .unwrap()
+        .blocks()
+        .cloned()
+        .collect();
     let err = Model::build(blocks, &mut TestHost::new()).unwrap_err();
-    assert!(err.to_string().contains("has `then` but no input fields"), "{err}");
+    assert!(
+        err.to_string().contains("has `then` but no input fields"),
+        "{err}"
+    );
 }

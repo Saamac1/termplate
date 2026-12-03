@@ -10,7 +10,8 @@
 fn is_part(p: &str) -> bool {
     let mut chars = p.chars();
     matches!(chars.next(), Some('A'..='Z'))
-        && p.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && p.chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
         && !p.ends_with('_')
         && !p.contains("__")
 }
@@ -26,9 +27,11 @@ pub fn is_name_with_variant(s: &str) -> bool {
     let parts: Vec<&str> = s.split('.').collect();
     let upper = parts.iter().take_while(|p| is_part(p)).count();
     upper > 0
-        && parts[upper..]
-            .iter()
-            .all(|p| p.chars().next().is_some_and(|c| c.is_ascii_lowercase()) && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+        && parts[upper..].iter().all(|p| {
+            p.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+                && p.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        })
 }
 
 /// The full name of a definition `name` written in namespace `ns`.
@@ -57,9 +60,17 @@ pub fn candidates(ns: Option<&str>, name: &str) -> Vec<String> {
 }
 
 /// Resolves a reference; the error lists every name tried.
-pub fn resolve(ns: Option<&str>, name: &str, exists: impl Fn(&str) -> bool) -> Result<String, String> {
+pub fn resolve(
+    ns: Option<&str>,
+    name: &str,
+    exists: impl Fn(&str) -> bool,
+) -> Result<String, String> {
     let tried = candidates(ns, name);
-    tried.iter().find(|c| exists(c)).cloned().ok_or_else(|| tried.join(", "))
+    tried
+        .iter()
+        .find(|c| exists(c))
+        .cloned()
+        .ok_or_else(|| tried.join(", "))
 }
 
 #[cfg(test)]
@@ -71,7 +82,9 @@ mod tests {
         for ok in ["A", "MAIN_MENU", "LOOT.RARE", "SFX.HIT2", "A1_B"] {
             assert!(is_name(ok), "{ok}");
         }
-        for bad in ["", "lower", "Mixed", "_A", "A_", "A__B", "3D_FIRE", "A..B", "A.", ".A", "A-B", "ÄÄ"] {
+        for bad in [
+            "", "lower", "Mixed", "_A", "A_", "A__B", "3D_FIRE", "A..B", "A.", ".A", "A-B", "ÄÄ",
+        ] {
             assert!(!is_name(bad), "{bad}");
         }
     }
@@ -98,16 +111,26 @@ mod tests {
         assert_eq!(candidates(Some("A.B"), "N"), ["A.B.N", "A.N", "N"]);
         assert_eq!(candidates(None, "N"), ["N"]);
         assert_eq!(candidates(Some("A.B"), ".N"), ["N"]);
-        assert_eq!(candidates(Some("UNDEAD"), "SFX.HIT"), ["UNDEAD.SFX.HIT", "SFX.HIT"]);
+        assert_eq!(
+            candidates(Some("UNDEAD"), "SFX.HIT"),
+            ["UNDEAD.SFX.HIT", "SFX.HIT"]
+        );
     }
 
     #[test]
     fn resolution() {
         let defined = ["A.N", "N", "M"];
         let exists = |n: &str| defined.contains(&n);
-        assert_eq!(resolve(Some("A.B"), "N", exists), Ok("A.N".into()), "inner shadows outer");
+        assert_eq!(
+            resolve(Some("A.B"), "N", exists),
+            Ok("A.N".into()),
+            "inner shadows outer"
+        );
         assert_eq!(resolve(Some("A.B"), ".N", exists), Ok("N".into()));
         assert_eq!(resolve(Some("A"), "M", exists), Ok("M".into()));
-        assert_eq!(resolve(Some("A.B"), "X", exists), Err("A.B.X, A.X, X".into()));
+        assert_eq!(
+            resolve(Some("A.B"), "X", exists),
+            Err("A.B.X, A.X, X".into())
+        );
     }
 }

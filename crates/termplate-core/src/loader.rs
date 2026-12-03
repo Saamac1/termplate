@@ -19,7 +19,9 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::error::{LoadError, LoadErrors};
 use crate::names::{candidates, qualify};
-use crate::syntax::{self, Directive, Entry, Modifier, RawBlock, RawItem, DRAWING_KINDS, SECTION_KINDS};
+use crate::syntax::{
+    self, DRAWING_KINDS, Directive, Entry, Modifier, RawBlock, RawItem, SECTION_KINDS,
+};
 
 pub trait SourceFs {
     fn read(&self, path: &str) -> Result<String, String>;
@@ -46,11 +48,19 @@ impl MemFs {
 
 impl SourceFs for MemFs {
     fn read(&self, path: &str) -> Result<String, String> {
-        self.files.get(&normalize(path)).cloned().ok_or_else(|| format!("file not found: {path}"))
+        self.files
+            .get(&normalize(path))
+            .cloned()
+            .ok_or_else(|| format!("file not found: {path}"))
     }
     fn glob(&self, pattern: &str) -> Result<Vec<String>, String> {
         let pattern = normalize(pattern);
-        Ok(self.files.keys().filter(|p| glob_match(&pattern, p)).cloned().collect())
+        Ok(self
+            .files
+            .keys()
+            .filter(|p| glob_match(&pattern, p))
+            .cloned()
+            .collect())
     }
 }
 
@@ -63,7 +73,11 @@ pub fn glob_match(pattern: &str, path: &str) -> bool {
             None => s.is_empty(),
             Some('*') if p.get(1) == Some(&'*') => {
                 // `**/` may also match no folder at all
-                let rest = if p.get(2) == Some(&'/') { &p[3..] } else { &p[2..] };
+                let rest = if p.get(2) == Some(&'/') {
+                    &p[3..]
+                } else {
+                    &p[2..]
+                };
                 (0..=s.len()).any(|i| rec(rest, &s[i..]))
             }
             Some('*') => {
@@ -107,7 +121,11 @@ pub fn normalize(path: &str) -> String {
         }
     }
     let joined = parts.join("/");
-    if absolute { format!("/{joined}") } else { joined }
+    if absolute {
+        format!("/{joined}")
+    } else {
+        joined
+    }
 }
 
 pub fn dirname(path: &str) -> &str {
@@ -136,7 +154,10 @@ fn basename(path: &str) -> &str {
 /// The file name without a data-file extension.
 pub fn stem(path: &str) -> &str {
     let base = basename(path);
-    EXTENSIONS.iter().find_map(|e| base.strip_suffix(e)).unwrap_or(base)
+    EXTENSIONS
+        .iter()
+        .find_map(|e| base.strip_suffix(e))
+        .unwrap_or(base)
 }
 
 /// Files a wildcard skips: `_x`, `.x`, `README.*`.
@@ -156,7 +177,8 @@ pub fn language_of(path: &str) -> Option<&str> {
         None => (s, None),
     };
     let lang_ok = (2..=3).contains(&lang.len()) && lang.chars().all(|c| c.is_ascii_lowercase());
-    let region_ok = region.is_none_or(|r| (2..=4).contains(&r.len()) && r.chars().all(|c| c.is_ascii_alphanumeric()));
+    let region_ok = region
+        .is_none_or(|r| (2..=4).contains(&r.len()) && r.chars().all(|c| c.is_ascii_alphanumeric()));
     (lang_ok && region_ok).then_some(s)
 }
 
@@ -165,7 +187,12 @@ pub fn language_of(path: &str) -> Option<&str> {
 pub fn looks_like_language_file(src: &str) -> bool {
     src.lines()
         .map(str::trim)
-        .find(|l| !l.is_empty() && !syntax::is_comment(l) && !l.starts_with('#') && !l.starts_with("namespace "))
+        .find(|l| {
+            !l.is_empty()
+                && !syntax::is_comment(l)
+                && !l.starts_with('#')
+                && !l.starts_with("namespace ")
+        })
         .is_none_or(|l| l.starts_with(|c: char| c.is_ascii_uppercase()))
 }
 
@@ -181,7 +208,10 @@ struct Loader<'a> {
 
 /// Loads `root` and everything it includes, depth first, in source order.
 /// Returns the blocks and load warnings.
-pub fn load_tree(fs: &dyn SourceFs, root: &str) -> Result<(Vec<RawBlock>, Vec<LoadError>), LoadErrors> {
+pub fn load_tree(
+    fs: &dyn SourceFs,
+    root: &str,
+) -> Result<(Vec<RawBlock>, Vec<LoadError>), LoadErrors> {
     let root = normalize(root);
     let mut l = Loader {
         fs,
@@ -193,7 +223,12 @@ pub fn load_tree(fs: &dyn SourceFs, root: &str) -> Result<(Vec<RawBlock>, Vec<Lo
         warnings: vec![],
     };
     l.load_file(&root);
-    let Loader { out, errors, warnings, .. } = l;
+    let Loader {
+        out,
+        errors,
+        warnings,
+        ..
+    } = l;
     errors.into_result((out, warnings))
 }
 
@@ -243,7 +278,9 @@ impl Loader<'_> {
         for entry in parsed.entries {
             match entry {
                 Entry::Block(block) => self.out.push(*block),
-                Entry::Directive(Directive::Include { pattern, line }) => self.include(path, &pattern, line),
+                Entry::Directive(Directive::Include { pattern, line }) => {
+                    self.include(path, &pattern, line)
+                }
             }
         }
         self.stack.pop();
@@ -266,7 +303,9 @@ impl Loader<'_> {
                 }
             };
             if wild {
-                found.retain(|m| !skipped_by_wildcard(m) && EXTENSIONS.iter().any(|e| m.ends_with(e)));
+                found.retain(|m| {
+                    !skipped_by_wildcard(m) && EXTENSIONS.iter().any(|e| m.ends_with(e))
+                });
             }
             if !found.is_empty() {
                 found.sort();
@@ -276,16 +315,25 @@ impl Loader<'_> {
         }
         if matches.is_empty() {
             if wild {
-                self.warnings.push(LoadError::new(from, line, format!("include {pattern} matches no files")));
+                self.warnings.push(LoadError::new(
+                    from,
+                    line,
+                    format!("include {pattern} matches no files"),
+                ));
             } else {
-                self.errors.push(LoadError::new(from, line, format!("include: file not found: {pattern}")));
+                self.errors.push(LoadError::new(
+                    from,
+                    line,
+                    format!("include: file not found: {pattern}"),
+                ));
             }
             return;
         }
         for m in matches {
             let m = normalize(&m);
             if self.stack.contains(&m) {
-                self.errors.push(LoadError::new(from, line, format!("include cycle: {m}")));
+                self.errors
+                    .push(LoadError::new(from, line, format!("include cycle: {m}")));
             } else if !self.seen.contains(&m) {
                 self.load_file(&m);
             }
@@ -325,7 +373,9 @@ fn row_prefix(item: &RawItem) -> Option<&'static str> {
     if item.tokens.len() < 2 || t.quoted {
         return None;
     }
-    ["override", "new", "drop"].into_iter().find(|p| t.text == *p)
+    ["override", "new", "drop"]
+        .into_iter()
+        .find(|p| t.text == *p)
 }
 
 struct Def {
@@ -336,7 +386,11 @@ struct Def {
 
 /// Merges application blocks (Base), or applies user overrides onto merged
 /// blocks (UserOverride). Returns the blocks and the load warnings.
-pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Result<(Vec<RawBlock>, Vec<LoadError>), LoadErrors> {
+pub fn merge(
+    base: Vec<RawBlock>,
+    blocks: Vec<RawBlock>,
+    mode: MergeMode,
+) -> Result<(Vec<RawBlock>, Vec<LoadError>), LoadErrors> {
     let mut errors = LoadErrors::default();
     let mut warnings = Vec::new();
     let mut order: Vec<(String, String)> = Vec::new();
@@ -344,12 +398,21 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
     for b in base {
         let key = (b.kind.clone(), b.name.clone());
         order.push(key.clone());
-        defs.insert(key, Def { block: b, overridden: false, count: 1 });
+        defs.insert(
+            key,
+            Def {
+                block: b,
+                overridden: false,
+                count: 1,
+            },
+        );
     }
     let mut patches: Vec<RawBlock> = Vec::new();
 
     for mut b in blocks {
-        let unqualified = b.kind == "text" || SECTION_KINDS.contains(&b.kind.as_str()) || matches!(b.kind.as_str(), "keys" | "app");
+        let unqualified = b.kind == "text"
+            || SECTION_KINDS.contains(&b.kind.as_str())
+            || matches!(b.kind.as_str(), "keys" | "app");
         if !unqualified && b.modifier != Modifier::Patch {
             b.name = qualify(b.namespace.as_deref(), &b.name);
         }
@@ -359,10 +422,11 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
             (m, _) => m,
         };
         match modifier {
-            Modifier::Drop => errors.push(b.err("`drop` is written at the start of a row (`- drop KEY`), not before a block")),
-            Modifier::New if mode == MergeMode::Base => {
-                errors.push(b.err("`new` is only allowed in `patch` blocks and user override files"))
-            }
+            Modifier::Drop => errors.push(
+                b.err("`drop` is written at the start of a row (`- drop KEY`), not before a block"),
+            ),
+            Modifier::New if mode == MergeMode::Base => errors
+                .push(b.err("`new` is only allowed in `patch` blocks and user override files")),
             Modifier::Patch => patches.push(b),
             _ if section => {
                 let key = (b.kind.clone(), b.name.clone());
@@ -375,16 +439,30 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
                     }
                     Some(def) => merge_section_rows(&mut def.block, b, &mut errors, &mut warnings),
                     None => {
-                        let mut start = RawBlock { items: vec![], modifier: Modifier::None, ..b.clone() };
+                        let mut start = RawBlock {
+                            items: vec![],
+                            modifier: Modifier::None,
+                            ..b.clone()
+                        };
                         merge_section_rows(&mut start, b, &mut errors, &mut warnings);
                         order.push(key.clone());
-                        defs.insert(key, Def { block: start, overridden: false, count: 2 });
+                        defs.insert(
+                            key,
+                            Def {
+                                block: start,
+                                overridden: false,
+                                count: 2,
+                            },
+                        );
                     }
                 }
             }
             _ => {
                 let key = (b.kind.clone(), b.name.clone());
-                if mode == MergeMode::UserOverride && modifier == Modifier::New && defs.contains_key(&key) {
+                if mode == MergeMode::UserOverride
+                    && modifier == Modifier::New
+                    && defs.contains_key(&key)
+                {
                     errors.push(b.err(format!("`new {} {}`: it already exists", b.kind, b.name)));
                     continue;
                 }
@@ -393,7 +471,14 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
                 match defs.get_mut(&key) {
                     None => {
                         order.push(key.clone());
-                        defs.insert(key, Def { block: b, overridden: is_override, count: 1 });
+                        defs.insert(
+                            key,
+                            Def {
+                                block: b,
+                                overridden: is_override,
+                                count: 1,
+                            },
+                        );
                     }
                     Some(def) => {
                         def.count += 1;
@@ -422,15 +507,27 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
     if mode == MergeMode::Base {
         for def in defs.values() {
             if def.overridden && def.count < 2 {
-                errors.push(def.block.err(format!("`override {} {}`: nothing to replace", def.block.kind, def.block.name)));
+                errors.push(def.block.err(format!(
+                    "`override {} {}`: nothing to replace",
+                    def.block.kind, def.block.name
+                )));
             }
         }
     }
 
     // Different kinds with the same full name.
     let mut by_name: BTreeMap<String, Vec<&RawBlock>> = BTreeMap::new();
-    for d in defs.values().filter(|d| DEFINITION_KINDS.contains(&d.block.kind.as_str())) {
-        let name = d.block.name.split('.').take_while(|p| crate::names::is_name(p)).collect::<Vec<_>>().join(".");
+    for d in defs
+        .values()
+        .filter(|d| DEFINITION_KINDS.contains(&d.block.kind.as_str()))
+    {
+        let name = d
+            .block
+            .name
+            .split('.')
+            .take_while(|p| crate::names::is_name(p))
+            .collect::<Vec<_>>()
+            .join(".");
         let list = by_name.entry(name).or_default();
         if !list.iter().any(|b| b.kind == d.block.kind) {
             list.push(&d.block);
@@ -439,14 +536,24 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
     if let Some(vars) = defs.get(&("vars".to_string(), String::new())) {
         for item in &vars.block.items {
             if let Some(o) = by_name.get(item.key()).and_then(|l| l.first()) {
-                errors.push(item.err(format!("variable {} collides with {} {} at {}:{}", item.key(), o.kind, o.name, o.file, o.line)));
+                errors.push(item.err(format!(
+                    "variable {} collides with {} {} at {}:{}",
+                    item.key(),
+                    o.kind,
+                    o.name,
+                    o.file,
+                    o.line
+                )));
             }
         }
     }
     for (name, list) in &by_name {
         if list.len() > 1 {
             let (a, b) = (list[0], list[1]);
-            errors.push(b.err(format!("{} {name} collides with {} {name} at {}:{}", b.kind, a.kind, a.file, a.line)));
+            errors.push(b.err(format!(
+                "{} {name} collides with {} {name} at {}:{}",
+                b.kind, a.kind, a.file, a.line
+            )));
         }
     }
 
@@ -457,15 +564,26 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
             let key = (p.kind.clone(), p.name.clone());
             defs.contains_key(&key).then_some(key)
         } else {
-            candidates(p.namespace.as_deref(), &p.name).into_iter().map(|n| (p.kind.clone(), n)).find(|k| defs.contains_key(k))
+            candidates(p.namespace.as_deref(), &p.name)
+                .into_iter()
+                .map(|n| (p.kind.clone(), n))
+                .find(|k| defs.contains_key(k))
         };
         let Some(key) = target else {
             if mode == MergeMode::UserOverride && section {
                 // The user's settings (and other sections) always exist.
                 let key = (p.kind.clone(), p.name.clone());
                 order.push(key.clone());
-                let start = RawBlock { items: vec![], modifier: Modifier::None, ..p.clone() };
-                let def = defs.entry(key).or_insert(Def { block: start, overridden: false, count: 1 });
+                let start = RawBlock {
+                    items: vec![],
+                    modifier: Modifier::None,
+                    ..p.clone()
+                };
+                let def = defs.entry(key).or_insert(Def {
+                    block: start,
+                    overridden: false,
+                    count: 1,
+                });
                 apply_patch(&mut def.block, p, true, &mut errors);
                 continue;
             }
@@ -473,39 +591,67 @@ pub fn merge(base: Vec<RawBlock>, blocks: Vec<RawBlock>, mode: MergeMode) -> Res
             continue;
         };
         if DRAWING_KINDS.contains(&p.kind.as_str()) {
-            errors.push(p.err(format!("a {} is replaced as a whole (`override {} {}`), it cannot be patched", p.kind, p.kind, p.name)));
+            errors.push(p.err(format!(
+                "a {} is replaced as a whole (`override {} {}`), it cannot be patched",
+                p.kind, p.kind, p.name
+            )));
             continue;
         }
         let lenient = mode == MergeMode::UserOverride && p.kind == "settings";
-        apply_patch(&mut defs.get_mut(&key).unwrap().block, p, lenient, &mut errors);
+        apply_patch(
+            &mut defs.get_mut(&key).unwrap().block,
+            p,
+            lenient,
+            &mut errors,
+        );
     }
 
-    let out = order.into_iter().filter_map(|k| defs.remove(&k)).map(|d| d.block).collect();
+    let out = order
+        .into_iter()
+        .filter_map(|k| defs.remove(&k))
+        .map(|d| d.block)
+        .collect();
     errors.into_result((out, warnings))
 }
 
 /// Section rows: the same key replaces (warning across files unless the
 /// row says `override`), a new key appends.
-fn merge_section_rows(target: &mut RawBlock, src: RawBlock, errors: &mut LoadErrors, warnings: &mut Vec<LoadError>) {
+fn merge_section_rows(
+    target: &mut RawBlock,
+    src: RawBlock,
+    errors: &mut LoadErrors,
+    warnings: &mut Vec<LoadError>,
+) {
     for item in src.items {
         let (item, marked) = match row_prefix(&item) {
             Some("override") => (item.shift(1), true),
             Some(p) => {
-                errors.push(item.err(format!("`{p}` rows are only allowed in `patch` blocks and user override files")));
+                errors.push(item.err(format!(
+                    "`{p}` rows are only allowed in `patch` blocks and user override files"
+                )));
                 continue;
             }
             None => (item, false),
         };
         let key = row_key(&target.kind, &item);
-        match target.items.iter().position(|t| row_key(&target.kind, t) == key) {
+        match target
+            .items
+            .iter()
+            .position(|t| row_key(&target.kind, t) == key)
+        {
             Some(i) => {
                 let old = &target.items[i];
                 if !marked && old.file != item.file {
-                    warnings.push(item.err(format!("{key} replaces the row at {}:{} (write `- override {key}` if intended)", old.file, old.line)));
+                    warnings.push(item.err(format!(
+                        "{key} replaces the row at {}:{} (write `- override {key}` if intended)",
+                        old.file, old.line
+                    )));
                 }
                 target.items[i] = item;
             }
-            None if marked => errors.push(item.err(format!("`override {key}`: nothing to replace"))),
+            None if marked => {
+                errors.push(item.err(format!("`override {key}`: nothing to replace")))
+            }
             None => target.items.push(item),
         }
     }
@@ -524,30 +670,47 @@ fn apply_patch(target: &mut RawBlock, patch: RawBlock, lenient: bool, errors: &m
     if patch.script.is_some() {
         target.items.retain(|t| t.key() != "run");
         target.script = patch.script;
-    } else if target.script.is_some() && let Some(i) = items.iter().position(|t| t.key() == "run") {
+    } else if target.script.is_some()
+        && let Some(i) = items.iter().position(|t| t.key() == "run")
+    {
         target.script = None;
         target.items.push(items.remove(i));
     }
-    for (rows, patch_rows) in [(&mut target.items, items), (&mut target.legend, patch.legend)] {
+    for (rows, patch_rows) in [
+        (&mut target.items, items),
+        (&mut target.legend, patch.legend),
+    ] {
         for item in patch_rows {
             let prefix = row_prefix(&item);
-            let row = if prefix.is_some() { item.shift(1) } else { item.clone() };
+            let row = if prefix.is_some() {
+                item.shift(1)
+            } else {
+                item.clone()
+            };
             let key = row_key(&kind, &row);
             let pos = rows.iter().position(|t| row_key(&kind, t) == key);
             match (prefix, pos) {
                 (Some("new"), None) => rows.push(row),
-                (Some("new"), Some(_)) => errors.push(item.err(format!("`new {key}`: it already exists"))),
+                (Some("new"), Some(_)) => {
+                    errors.push(item.err(format!("`new {key}`: it already exists")))
+                }
                 (Some("drop"), Some(i)) => {
                     rows.remove(i);
                 }
-                (Some("drop"), None) => errors.push(item.err(format!("cannot drop `{key}`: no such row"))),
+                (Some("drop"), None) => {
+                    errors.push(item.err(format!("cannot drop `{key}`: no such row")))
+                }
                 (_, Some(i)) => rows[i] = row,
                 (_, None) if lenient => rows.push(row),
                 (_, None) => {
                     let existing: Vec<String> = rows.iter().map(|t| row_key(&kind, t)).collect();
                     errors.push(item.err(format!(
                         "cannot patch `{key}`: no such row (use `new` to add; existing: {})",
-                        if existing.is_empty() { "none".to_string() } else { existing.join(", ") }
+                        if existing.is_empty() {
+                            "none".to_string()
+                        } else {
+                            existing.join(", ")
+                        }
                     )));
                 }
             }
@@ -560,7 +723,10 @@ mod tests {
     use super::*;
 
     fn names(blocks: &[RawBlock]) -> Vec<String> {
-        blocks.iter().map(|b| format!("{} {}", b.kind, b.name)).collect()
+        blocks
+            .iter()
+            .map(|b| format!("{} {}", b.kind, b.name))
+            .collect()
     }
 
     fn tree(fs: &MemFs, root: &str) -> Vec<RawBlock> {
@@ -575,16 +741,25 @@ mod tests {
         let patch = |src: &str| {
             let fs = MemFs::new().with("u.termplate", src);
             let (user, _) = load_tree(&fs, "u.termplate").unwrap();
-            merge(blocks.clone(), user, MergeMode::UserOverride).unwrap().0.remove(0)
+            merge(blocks.clone(), user, MergeMode::UserOverride)
+                .unwrap()
+                .0
+                .remove(0)
         };
         let b = patch("command C\nrun:\n```bash\necho new\n```\n");
         assert_eq!(b.script.as_ref().unwrap().lines, ["echo new"]);
         assert_eq!(b.script.as_ref().unwrap().file, "u.termplate");
         let b = patch("command C\n- run htop\n");
         assert!(b.script.is_none());
-        assert_eq!(b.items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["output LOG", "run htop"]);
+        assert_eq!(
+            b.items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
+            ["output LOG", "run htop"]
+        );
         let b = patch("command C\n- output OTHER\n");
-        assert!(b.script.is_some(), "a patch without `run:` keeps the script");
+        assert!(
+            b.script.is_some(),
+            "a patch without `run:` keeps the script"
+        );
     }
 
     #[test]
@@ -632,13 +807,19 @@ mod tests {
     #[test]
     fn includes_expand_in_place_and_sorted() {
         let fs = MemFs::new()
-            .with("app/app.termplate", "app A\n- termplate 0.1\n\ninclude ui/*\nmenu LAST\n- X\n")
+            .with(
+                "app/app.termplate",
+                "app A\n- termplate 0.1\n\ninclude ui/*\nmenu LAST\n- X\n",
+            )
             .with("app/ui/b.termplate", "menu B\n- X\n")
             .with("app/ui/a.rlml.md", "# Menus\nmenu A\n- X\n")
             .with("app/ui/_draft.termplate", "menu DRAFT\n- X\n")
             .with("app/ui/README.md", "free text")
             .with("app/ui/notes.txt", "garbage");
-        assert_eq!(names(&tree(&fs, "app/app.termplate")), ["app A", "menu A", "menu B", "menu LAST"]);
+        assert_eq!(
+            names(&tree(&fs, "app/app.termplate")),
+            ["app A", "menu A", "menu B", "menu LAST"]
+        );
     }
 
     #[test]
@@ -664,13 +845,24 @@ mod tests {
         assert!(looks_like_language_file("> c\nPAUSE.TITLE Tauko\n"));
         assert!(!looks_like_language_file("app A\n- termplate 0.1\n"));
         assert!(!looks_like_language_file("# UI\ninclude x\n"));
-        let fs = MemFs::new().with("app.termplate", "app A\n- termplate 0.1\n\ninclude ui.termplate\n").with("ui.termplate", "menu M\n- QUIT\n");
-        assert_eq!(names(&tree(&fs, "app.termplate")), ["app A", "menu M"], "`app` and `ui` are not languages");
+        let fs = MemFs::new()
+            .with(
+                "app.termplate",
+                "app A\n- termplate 0.1\n\ninclude ui.termplate\n",
+            )
+            .with("ui.termplate", "menu M\n- QUIT\n");
+        assert_eq!(
+            names(&tree(&fs, "app.termplate")),
+            ["app A", "menu M"],
+            "`app` and `ui` are not languages"
+        );
     }
 
     #[test]
     fn language_files_become_text_blocks() {
-        let fs = MemFs::new().with("a.termplate", "include text/*\n").with("text/fi.rlml", "namespace UI\nPAUSE.TITLE Tauko\n");
+        let fs = MemFs::new()
+            .with("a.termplate", "include text/*\n")
+            .with("text/fi.rlml", "namespace UI\nPAUSE.TITLE Tauko\n");
         let b = &tree(&fs, "a.termplate")[0];
         assert_eq!((b.kind.as_str(), b.name.as_str()), ("text", "fi"));
         assert_eq!(b.namespace.as_deref(), Some("UI"));
@@ -683,13 +875,23 @@ mod tests {
         let (_, warnings) = load_tree(&fs, "a.termplate").unwrap();
         assert!(warnings[0].message.contains("matches no files"));
         let fs = MemFs::new().with("a.termplate", "include missing.termplate\n");
-        assert!(load_tree(&fs, "a.termplate").unwrap_err().0[0].message.contains("missing.termplate"));
+        assert!(
+            load_tree(&fs, "a.termplate").unwrap_err().0[0]
+                .message
+                .contains("missing.termplate")
+        );
     }
 
     #[test]
     fn include_cycle_detected_and_diamond_loads_once() {
-        let fs = MemFs::new().with("a.termplate", "include b.termplate\n").with("b.termplate", "include a.termplate\n");
-        assert!(load_tree(&fs, "a.termplate").unwrap_err().0[0].message.contains("cycle"));
+        let fs = MemFs::new()
+            .with("a.termplate", "include b.termplate\n")
+            .with("b.termplate", "include a.termplate\n");
+        assert!(
+            load_tree(&fs, "a.termplate").unwrap_err().0[0]
+                .message
+                .contains("cycle")
+        );
         let fs = MemFs::new()
             .with("a.termplate", "include b.termplate\ninclude c.termplate\n")
             .with("b.termplate", "include c.termplate\n")
@@ -707,7 +909,11 @@ mod tests {
     }
 
     fn parse_in(file: &str, src: &str) -> Vec<RawBlock> {
-        syntax::parse(file, src).unwrap().blocks().cloned().collect()
+        syntax::parse(file, src)
+            .unwrap()
+            .blocks()
+            .cloned()
+            .collect()
     }
 
     fn parse(src: &str) -> Vec<RawBlock> {
@@ -719,7 +925,9 @@ mod tests {
     }
 
     fn base_err(blocks: Vec<RawBlock>) -> String {
-        merge(vec![], blocks, MergeMode::Base).unwrap_err().to_string()
+        merge(vec![], blocks, MergeMode::Base)
+            .unwrap_err()
+            .to_string()
     }
 
     #[test]
@@ -732,7 +940,10 @@ mod tests {
         blocks.extend(parse_in("b", "menu A\n- Y\n"));
         let (out, w) = base(blocks);
         assert_eq!(out[0].items[0].key(), "Y");
-        assert!(w[0].message.contains("replaces the definition at a:1"), "{w:?}");
+        assert!(
+            w[0].message.contains("replaces the definition at a:1"),
+            "{w:?}"
+        );
     }
 
     #[test]
@@ -740,28 +951,48 @@ mod tests {
         let mut blocks = parse_in("lib", "override menu A\n- O\n");
         blocks.extend(parse_in("app", "menu A\n- X\n"));
         let (out, w) = base(blocks);
-        assert_eq!(out[0].items[0].key(), "O", "override wins regardless of order");
+        assert_eq!(
+            out[0].items[0].key(),
+            "O",
+            "override wins regardless of order"
+        );
         assert!(w.is_empty());
         assert!(base_err(parse("override menu A\n- X\n")).contains("nothing to replace"));
-        assert!(base_err(parse("menu A\n- X\n\noverride menu A\n- Y\n\noverride menu A\n- Z\n")).contains("two `override`"));
+        assert!(
+            base_err(parse(
+                "menu A\n- X\n\noverride menu A\n- Y\n\noverride menu A\n- Z\n"
+            ))
+            .contains("two `override`")
+        );
     }
 
     #[test]
     fn different_kinds_with_same_name_collide() {
-        assert!(base_err(parse("menu A\n- X\n\npanel A\nx\n\nlegend:\n- x value 1\n")).contains("collides with"));
-        assert!(base_err(parse("vars\n- A text\n\nmenu A\n- X\n")).contains("variable A collides with menu A"));
+        assert!(
+            base_err(parse("menu A\n- X\n\npanel A\nx\n\nlegend:\n- x value 1\n"))
+                .contains("collides with")
+        );
+        assert!(
+            base_err(parse("vars\n- A text\n\nmenu A\n- X\n"))
+                .contains("variable A collides with menu A")
+        );
     }
 
     #[test]
     fn layout_variants_do_not_collide_with_base() {
-        let (out, _) = base(parse("layout MAIN\na\n\nlegend:\n- a X\n\nlayout MAIN.narrow\na\n\nlegend:\n- a X\n"));
+        let (out, _) = base(parse(
+            "layout MAIN\na\n\nlegend:\n- a X\n\nlayout MAIN.narrow\na\n\nlegend:\n- a X\n",
+        ));
         assert_eq!(out.len(), 2);
     }
 
     #[test]
     fn sections_merge_rows() {
         let mut blocks = parse_in("a", "vars\n- A text\n- B text\n");
-        blocks.extend(parse_in("b", "vars\n- C text\n- B number\n- override A bool\n"));
+        blocks.extend(parse_in(
+            "b",
+            "vars\n- C text\n- B number\n- override A bool\n",
+        ));
         let (out, w) = base(blocks);
         let rows: Vec<&str> = out[0].items.iter().map(|i| i.text.as_str()).collect();
         assert_eq!(rows, ["A bool", "B number", "C text"]);
@@ -781,8 +1012,11 @@ mod tests {
 
     #[test]
     fn patch_replaces_adds_and_drops_rows_after_load() {
-        let mut blocks = parse("patch keys MENU\n- confirm enter space\n- new pause p\n- drop down\n");
-        blocks.extend(parse("keys MENU\n- confirm enter\n- up k up\n- down j down\n"));
+        let mut blocks =
+            parse("patch keys MENU\n- confirm enter space\n- new pause p\n- drop down\n");
+        blocks.extend(parse(
+            "keys MENU\n- confirm enter\n- up k up\n- down j down\n",
+        ));
         let (out, _) = base(blocks);
         let items: Vec<&str> = out[0].items.iter().map(|i| i.text.as_str()).collect();
         assert_eq!(items, ["confirm enter space", "up k up", "pause p"]);
@@ -797,11 +1031,18 @@ mod tests {
             v.extend(parse(p));
             base_err(v)
         };
-        assert!(with("patch keys MENU\n- confirn enter\n").contains("cannot patch `confirn`: no such row (use `new` to add; existing: confirm)"));
+        assert!(
+            with("patch keys MENU\n- confirn enter\n").contains(
+                "cannot patch `confirn`: no such row (use `new` to add; existing: confirm)"
+            )
+        );
         assert!(with("patch keys MENU\n- new confirm x\n").contains("already exists"));
         assert!(with("patch keys MENU\n- drop up\n").contains("cannot drop `up`"));
         assert!(with("patch keys MENUU\n- confirm x\n").contains("no keys MENUU"));
-        assert!(with("panel P\nx\n\nlegend:\n- x value 1\n\npatch panel P\n- x value 2\n").contains("cannot be patched"));
+        assert!(
+            with("panel P\nx\n\nlegend:\n- x value 1\n\npatch panel P\n- x value 2\n")
+                .contains("cannot be patched")
+        );
         assert!(with("new menu N\n- A\n").contains("only allowed in `patch`"));
         assert!(with("drop menu N\n").contains("start of a row"));
     }
@@ -827,23 +1068,61 @@ mod tests {
 
     #[test]
     fn user_overrides_patch_everything() {
-        let (app, _) = base(parse("vars\n- TARGET text \"/mnt/backup\"\n- LEVEL number 3\n\nkeys GAME\n- QUAFF q\n"));
-        let (out, _) = merge(app.clone(), parse("vars\n- TARGET text \"/srv/backup\"\n\nkeys GAME\n- QUAFF d\n- new LOOK l\n"), MergeMode::UserOverride).unwrap();
+        let (app, _) = base(parse(
+            "vars\n- TARGET text \"/mnt/backup\"\n- LEVEL number 3\n\nkeys GAME\n- QUAFF q\n",
+        ));
+        let (out, _) = merge(
+            app.clone(),
+            parse("vars\n- TARGET text \"/srv/backup\"\n\nkeys GAME\n- QUAFF d\n- new LOOK l\n"),
+            MergeMode::UserOverride,
+        )
+        .unwrap();
         assert_eq!(out[0].items[0].tokens[2].text, "/srv/backup");
         assert_eq!(out[0].items.len(), 2);
         let keys: Vec<&str> = out[1].items.iter().map(|i| i.text.as_str()).collect();
         assert_eq!(keys, ["QUAFF d", "LOOK l"]);
-        assert!(merge(app.clone(), parse("keys GAEM\n- QUAFF d\n"), MergeMode::UserOverride).is_err(), "typo");
-        assert!(merge(app.clone(), parse("keys GAME\n- LOOK l\n"), MergeMode::UserOverride).is_err(), "new row needs `new`");
-        let (out, _) = merge(app.clone(), parse("new keys MACROS\n- QUAFF m\n"), MergeMode::UserOverride).unwrap();
+        assert!(
+            merge(
+                app.clone(),
+                parse("keys GAEM\n- QUAFF d\n"),
+                MergeMode::UserOverride
+            )
+            .is_err(),
+            "typo"
+        );
+        assert!(
+            merge(
+                app.clone(),
+                parse("keys GAME\n- LOOK l\n"),
+                MergeMode::UserOverride
+            )
+            .is_err(),
+            "new row needs `new`"
+        );
+        let (out, _) = merge(
+            app.clone(),
+            parse("new keys MACROS\n- QUAFF m\n"),
+            MergeMode::UserOverride,
+        )
+        .unwrap();
         assert_eq!(out.last().unwrap().name, "MACROS");
-        let (out, _) = merge(app, parse("override keys GAME\n- LOOK l\n"), MergeMode::UserOverride).unwrap();
+        let (out, _) = merge(
+            app,
+            parse("override keys GAME\n- LOOK l\n"),
+            MergeMode::UserOverride,
+        )
+        .unwrap();
         assert_eq!(out[1].items.len(), 1);
     }
 
     #[test]
     fn user_settings_need_no_new() {
-        let (out, _) = merge(vec![], parse("settings\n- language en\n- mouse off\n"), MergeMode::UserOverride).unwrap();
+        let (out, _) = merge(
+            vec![],
+            parse("settings\n- language en\n- mouse off\n"),
+            MergeMode::UserOverride,
+        )
+        .unwrap();
         assert_eq!(out[0].kind, "settings");
         assert_eq!(out[0].items.len(), 2);
     }

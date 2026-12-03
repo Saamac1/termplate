@@ -12,7 +12,11 @@ pub struct LoadError {
 
 impl LoadError {
     pub fn new(file: impl Into<String>, line: usize, message: impl Into<String>) -> Self {
-        LoadError { file: file.into(), line, message: message.into() }
+        LoadError {
+            file: file.into(),
+            line,
+            message: message.into(),
+        }
     }
 }
 
@@ -40,7 +44,11 @@ impl LoadErrors {
         self.0.is_empty()
     }
     pub fn into_result<T>(self, value: T) -> Result<T, LoadErrors> {
-        if self.0.is_empty() { Ok(value) } else { Err(self) }
+        if self.0.is_empty() {
+            Ok(value)
+        } else {
+            Err(self)
+        }
     }
 }
 

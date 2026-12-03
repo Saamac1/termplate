@@ -29,11 +29,11 @@
 //!   bare `KEY text` lines (D 10).
 
 use crate::error::LoadError;
-use crate::token::{tokenize, Token};
+use crate::token::{Token, tokenize};
 
 pub const BLOCK_KINDS: &[&str] = &[
-    "app", "vars", "layout", "panel", "command", "menu", "input", "keys", "text", "colors", "panels", "logs",
-    "log", "settings",
+    "app", "vars", "layout", "panel", "command", "menu", "input", "keys", "text", "colors",
+    "panels", "logs", "log", "settings",
 ];
 
 pub const DRAWING_KINDS: &[&str] = &["layout", "panel"];
@@ -46,7 +46,9 @@ fn is_grid_layout(b: &RawBlock) -> bool {
 
 /// A drawing block that may still take its drawing.
 fn drawing_pending(b: &RawBlock) -> bool {
-    DRAWING_KINDS.contains(&b.kind.as_str()) && b.drawing.is_empty() && (b.items.is_empty() || is_grid_layout(b))
+    DRAWING_KINDS.contains(&b.kind.as_str())
+        && b.drawing.is_empty()
+        && (b.items.is_empty() || is_grid_layout(b))
 }
 
 /// Unnamed sections: rows from every file merge by row key (D 4.8).
@@ -73,9 +75,20 @@ pub struct RawItem {
 }
 
 impl RawItem {
-    pub fn new(file: &str, line: usize, namespace: Option<String>, text: &str) -> Result<RawItem, LoadError> {
+    pub fn new(
+        file: &str,
+        line: usize,
+        namespace: Option<String>,
+        text: &str,
+    ) -> Result<RawItem, LoadError> {
         let tokens = tokenize(text).map_err(|e| LoadError::new(file, line, e.0))?;
-        Ok(RawItem { file: file.to_string(), line, namespace, text: text.to_string(), tokens })
+        Ok(RawItem {
+            file: file.to_string(),
+            line,
+            namespace,
+            text: text.to_string(),
+            tokens,
+        })
     }
 
     /// The first word.
@@ -100,12 +113,23 @@ impl RawItem {
     /// The item without its first `n` words.
     pub fn shift(&self, n: usize) -> RawItem {
         let Some(first) = self.tokens.get(n) else {
-            return RawItem { text: String::new(), tokens: vec![], ..self.clone() };
+            return RawItem {
+                text: String::new(),
+                tokens: vec![],
+                ..self.clone()
+            };
         };
         let off = first.start;
         RawItem {
             text: self.text[off..].to_string(),
-            tokens: self.tokens[n..].iter().map(|t| Token { start: t.start - off, end: t.end - off, ..t.clone() }).collect(),
+            tokens: self.tokens[n..]
+                .iter()
+                .map(|t| Token {
+                    start: t.start - off,
+                    end: t.end - off,
+                    ..t.clone()
+                })
+                .collect(),
             ..self.clone()
         }
     }
@@ -230,8 +254,15 @@ fn header_kind(line: &str) -> Option<(Modifier, &str)> {
         "drop" => Modifier::Drop,
         _ => Modifier::None,
     };
-    let kind = if modifier == Modifier::None { first } else { words.next()? };
-    BLOCK_KINDS.iter().find(|k| **k == kind).map(|k| (modifier, *k))
+    let kind = if modifier == Modifier::None {
+        first
+    } else {
+        words.next()?
+    };
+    BLOCK_KINDS
+        .iter()
+        .find(|k| **k == kind)
+        .map(|k| (modifier, *k))
 }
 
 /// `>` followed by a space or the end of the line (D 2.5).
@@ -257,7 +288,11 @@ pub fn strip_emphasis(line: &str) -> &str {
             let start = search + pos;
             let at_word_start = start == 0 || t[..start].ends_with(char::is_whitespace);
             let after = &t[start + marker.len()..body_end];
-            if at_word_start && !after.is_empty() && !after.starts_with(char::is_whitespace) && !after.starts_with('*') {
+            if at_word_start
+                && !after.is_empty()
+                && !after.starts_with(char::is_whitespace)
+                && !after.starts_with('*')
+            {
                 return t[..start].trim_end();
             }
             search = start + marker.len();
@@ -267,7 +302,11 @@ pub fn strip_emphasis(line: &str) -> &str {
 }
 
 pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
-    let mut out = ParsedFile { file: file.to_string(), namespace: None, entries: Vec::new() };
+    let mut out = ParsedFile {
+        file: file.to_string(),
+        namespace: None,
+        entries: Vec::new(),
+    };
     let mut errors = Vec::new();
     let mut current: Option<RawBlock> = None;
     let mut state = State::Outside;
@@ -297,7 +336,14 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
                 if t.len() >= ticks && t.chars().all(|c| c == '`') {
                     state = State::Body;
                 } else {
-                    current.as_mut().unwrap().script.as_mut().unwrap().lines.push(line.to_string());
+                    current
+                        .as_mut()
+                        .unwrap()
+                        .script
+                        .as_mut()
+                        .unwrap()
+                        .lines
+                        .push(line.to_string());
                 }
                 continue;
             }
@@ -309,10 +355,19 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
                     let t = line.trim_start();
                     let ticks = t.chars().take_while(|c| *c == '`').count();
                     let lang = t[ticks..].trim().to_string();
-                    current.as_mut().unwrap().script = Some(RawScript { lang, lines: vec![], file: file.to_string(), line: lineno + 1 });
+                    current.as_mut().unwrap().script = Some(RawScript {
+                        lang,
+                        lines: vec![],
+                        file: file.to_string(),
+                        line: lineno + 1,
+                    });
                     state = State::Script(ticks);
                 } else {
-                    errors.push(LoadError::new(file, lineno, "`run:` must be followed by a ``` code block holding the script"));
+                    errors.push(LoadError::new(
+                        file,
+                        lineno,
+                        "`run:` must be followed by a ``` code block holding the script",
+                    ));
                     state = State::Closed;
                 }
                 continue;
@@ -321,7 +376,11 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
                 if fence {
                     state = State::Body;
                 } else {
-                    current.as_mut().unwrap().drawing.push(line.trim_end().to_string());
+                    current
+                        .as_mut()
+                        .unwrap()
+                        .drawing
+                        .push(line.trim_end().to_string());
                 }
                 continue;
             }
@@ -339,7 +398,11 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
                     // the grid's items follow it
                     state = State::Body;
                 } else {
-                    current.as_mut().unwrap().drawing.push(line.trim_end().to_string());
+                    current
+                        .as_mut()
+                        .unwrap()
+                        .drawing
+                        .push(line.trim_end().to_string());
                     continue;
                 }
             }
@@ -349,7 +412,9 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
         if fence {
             let lang = line.trim_start().trim_start_matches('`').trim();
             let drawing_pending = matches!(state, State::Body | State::AwaitDrawing)
-                && current.as_ref().is_some_and(|b| DRAWING_KINDS.contains(&b.kind.as_str()) && b.drawing.is_empty());
+                && current.as_ref().is_some_and(|b| {
+                    DRAWING_KINDS.contains(&b.kind.as_str()) && b.drawing.is_empty()
+                });
             if lang.is_empty() && drawing_pending {
                 let b = current.as_mut().unwrap();
                 b.drawing_line = lineno + 1;
@@ -359,7 +424,8 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
                     file,
                     lineno,
                     if lang.is_empty() {
-                        "a code block must hold the drawing of the layout or panel above it".to_string()
+                        "a code block must hold the drawing of the layout or panel above it"
+                            .to_string()
                     } else {
                         format!("`{lang}` code blocks are not supported by Termplate")
                     },
@@ -432,16 +498,27 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
                     state = State::Outside;
                     let pattern: Vec<&str> = words.collect();
                     if pattern.len() != 1 {
-                        errors.push(LoadError::new(file, lineno, "include takes exactly one path pattern"));
+                        errors.push(LoadError::new(
+                            file,
+                            lineno,
+                            "include takes exactly one path pattern",
+                        ));
                     } else {
-                        out.entries.push(Entry::Directive(Directive::Include { pattern: pattern[0].to_string(), line: lineno }));
+                        out.entries.push(Entry::Directive(Directive::Include {
+                            pattern: pattern[0].to_string(),
+                            line: lineno,
+                        }));
                     }
                     continue;
                 }
                 Some("namespace") => {
                     let name: Vec<&str> = words.collect();
                     if seen_definition || out.namespace.is_some() {
-                        errors.push(LoadError::new(file, lineno, "`namespace` must be the first line of the file, and only once"));
+                        errors.push(LoadError::new(
+                            file,
+                            lineno,
+                            "`namespace` must be the first line of the file, and only once",
+                        ));
                     } else if name.len() != 1 || !crate::names::is_name(name[0]) {
                         errors.push(LoadError::new(file, lineno, "namespace takes one NAME"));
                     } else {
@@ -455,10 +532,14 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
 
         if code_trimmed == "run:" {
             match current.as_ref() {
-                Some(b) if b.kind != "command" => {
-                    errors.push(LoadError::new(file, lineno, format!("`run:` belongs to a command block, not `{}`", b.kind)))
+                Some(b) if b.kind != "command" => errors.push(LoadError::new(
+                    file,
+                    lineno,
+                    format!("`run:` belongs to a command block, not `{}`", b.kind),
+                )),
+                Some(b) if b.script.is_some() => {
+                    errors.push(LoadError::new(file, lineno, "duplicate `run:`"))
                 }
-                Some(b) if b.script.is_some() => errors.push(LoadError::new(file, lineno, "duplicate `run:`")),
                 Some(_) if state != State::Outside => state = State::AwaitScript,
                 _ => errors.push(LoadError::new(file, lineno, "`run:` outside a block")),
             }
@@ -477,7 +558,9 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
             continue;
         }
 
-        let item_text = code_trimmed.strip_prefix("- ").or_else(|| (code_trimmed == "-").then_some(""));
+        let item_text = code_trimmed
+            .strip_prefix("- ")
+            .or_else(|| (code_trimmed == "-").then_some(""));
         let is_text_block = current.as_ref().is_some_and(|b| b.kind == "text");
 
         match (state, current.as_mut()) {
@@ -496,13 +579,20 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
                         Err(e) => errors.push(e),
                     }
                 } else {
-                    errors.push(LoadError::new(file, lineno, format!("unexpected line in `{}` block: `{trimmed}`", block.kind)));
+                    errors.push(LoadError::new(
+                        file,
+                        lineno,
+                        format!("unexpected line in `{}` block: `{trimmed}`", block.kind),
+                    ));
                 }
             }
             (State::Closed, Some(block)) if item_text.is_some() => errors.push(LoadError::new(
                 file,
                 lineno,
-                format!("item after a blank line: the `{}` block ended at the blank line above", block.kind),
+                format!(
+                    "item after a blank line: the `{}` block ended at the blank line above",
+                    block.kind
+                ),
             )),
             _ => {
                 let word = code_trimmed.split_whitespace().next().unwrap_or("");
@@ -519,31 +609,56 @@ pub fn parse(file: &str, src: &str) -> Result<ParsedFile, Vec<LoadError>> {
             }
         }
     }
-    if matches!(state, State::FencedDrawing | State::SkipFence | State::Script(_)) {
-        errors.push(LoadError::new(file, src.lines().count(), "unterminated code block"));
+    if matches!(
+        state,
+        State::FencedDrawing | State::SkipFence | State::Script(_)
+    ) {
+        errors.push(LoadError::new(
+            file,
+            src.lines().count(),
+            "unterminated code block",
+        ));
     }
     if state == State::AwaitScript {
-        errors.push(LoadError::new(file, src.lines().count(), "`run:` must be followed by a ``` code block holding the script"));
+        errors.push(LoadError::new(
+            file,
+            src.lines().count(),
+            "`run:` must be followed by a ``` code block holding the script",
+        ));
     }
     flush(&mut current, &mut out);
-    if errors.is_empty() { Ok(out) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(errors)
+    }
 }
 
 /// Parses a header-less language file (D 10): `KEY text` lines, `>`
 /// comments and an optional `namespace` line first.
-pub fn parse_language(file: &str, src: &str) -> Result<(Option<String>, Vec<RawItem>), Vec<LoadError>> {
+pub fn parse_language(
+    file: &str,
+    src: &str,
+) -> Result<(Option<String>, Vec<RawItem>), Vec<LoadError>> {
     let mut items = Vec::new();
     let mut errors = Vec::new();
     let mut namespace = None;
     for (idx, line) in src.lines().enumerate() {
         let lineno = idx + 1;
         let trimmed = line.trim_end_matches('\r').trim();
-        if trimmed.is_empty() || is_comment(trimmed) || (trimmed.starts_with('#') && !trimmed.starts_with("#!")) {
+        if trimmed.is_empty()
+            || is_comment(trimmed)
+            || (trimmed.starts_with('#') && !trimmed.starts_with("#!"))
+        {
             continue;
         }
         if let Some(ns) = trimmed.strip_prefix("namespace ") {
             if !items.is_empty() || namespace.is_some() {
-                errors.push(LoadError::new(file, lineno, "`namespace` must be the first line of the file, and only once"));
+                errors.push(LoadError::new(
+                    file,
+                    lineno,
+                    "`namespace` must be the first line of the file, and only once",
+                ));
             } else {
                 namespace = Some(ns.trim().to_string());
             }
@@ -554,7 +669,11 @@ pub fn parse_language(file: &str, src: &str) -> Result<(Option<String>, Vec<RawI
             Err(e) => errors.push(e),
         }
     }
-    if errors.is_empty() { Ok((namespace, items)) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok((namespace, items))
+    } else {
+        Err(errors)
+    }
 }
 
 /// Splits `s` at top-level commas (outside quotes, parentheses and `$( )`).
@@ -623,15 +742,22 @@ fn parse_header(
         let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
         rest = rest[end..].trim_start();
     }
-    let name_end = rest.find(|c: char| c.is_whitespace() || c == '(').unwrap_or(rest.len());
+    let name_end = rest
+        .find(|c: char| c.is_whitespace() || c == '(')
+        .unwrap_or(rest.len());
     let name = rest[..name_end].to_string();
     let mut after = &rest[name_end..];
     let mut params = None;
     if after.starts_with('(') {
-        let close = matching_close(after, 0).ok_or_else(|| err("missing `)` in header parameters".into()))?;
+        let close = matching_close(after, 0)
+            .ok_or_else(|| err("missing `)` in header parameters".into()))?;
         let inner = &after[1..close];
         let mut list = Vec::new();
-        for p in split_top_level(inner, ',').into_iter().map(str::trim).filter(|p| !p.is_empty()) {
+        for p in split_top_level(inner, ',')
+            .into_iter()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+        {
             let (n, ty) = match p.split_once(':') {
                 Some((n, t)) => (n.trim(), Some(t.trim().to_string())),
                 None => (p, None),
@@ -639,7 +765,10 @@ fn parse_header(
             if n.is_empty() || !n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                 return Err(err(format!("bad parameter `{p}`")));
             }
-            list.push(Param { name: n.to_string(), ty });
+            list.push(Param {
+                name: n.to_string(),
+                ty,
+            });
         }
         params = Some(list);
         after = &after[close + 1..];
@@ -677,7 +806,11 @@ mod tests {
     use super::*;
 
     fn blocks(src: &str) -> Vec<RawBlock> {
-        parse("t.termplate", src).unwrap_or_else(|e| panic!("{e:?}")).blocks().cloned().collect()
+        parse("t.termplate", src)
+            .unwrap_or_else(|e| panic!("{e:?}"))
+            .blocks()
+            .cloned()
+            .collect()
     }
 
     fn errs(src: &str) -> Vec<LoadError> {
@@ -686,16 +819,25 @@ mod tests {
 
     #[test]
     fn parses_app_block_and_includes() {
-        let src = "app BACKUPTOOL\n- termplate 0.1\n- layout MAIN\n\ninclude ui/*\ninclude text/*\n";
+        let src =
+            "app BACKUPTOOL\n- termplate 0.1\n- layout MAIN\n\ninclude ui/*\ninclude text/*\n";
         let pf = parse("app.termplate", src).unwrap();
         assert_eq!(pf.entries.len(), 3);
-        let Entry::Block(b) = &pf.entries[0] else { panic!() };
+        let Entry::Block(b) = &pf.entries[0] else {
+            panic!()
+        };
         assert_eq!(b.kind, "app");
         assert_eq!(b.name, "BACKUPTOOL");
         assert_eq!(b.items.len(), 2);
         assert_eq!(b.items[0].key(), "termplate");
         assert_eq!(b.items[1].line, 3);
-        assert_eq!(pf.entries[1], Entry::Directive(Directive::Include { pattern: "ui/*".into(), line: 5 }));
+        assert_eq!(
+            pf.entries[1],
+            Entry::Directive(Directive::Include {
+                pattern: "ui/*".into(),
+                line: 5
+            })
+        );
     }
 
     #[test]
@@ -746,7 +888,9 @@ mod tests {
 
     #[test]
     fn grid_layout_takes_its_grid_before_or_after_items() {
-        let b = &blocks("layout MAIN grid\n- columns 30 *\n- rows * 6\n\nSTATUS MAIN_MENU\nLOG LOG\n")[0];
+        let b =
+            &blocks("layout MAIN grid\n- columns 30 *\n- rows * 6\n\nSTATUS MAIN_MENU\nLOG LOG\n")
+                [0];
         assert_eq!(b.items.len(), 2);
         assert_eq!(b.drawing, ["STATUS MAIN_MENU", "LOG LOG"]);
         assert_eq!(b.drawing_line, 5);
@@ -754,7 +898,11 @@ mod tests {
         assert_eq!(b.drawing, ["STATUS MAIN_MENU", "LOG LOG"]);
         assert_eq!(b.items.len(), 1);
         // other blocks still end at the blank line after their items
-        assert!(errs("panel P\n- x\n\nab\n")[0].message.contains("unknown block kind"));
+        assert!(
+            errs("panel P\n- x\n\nab\n")[0]
+                .message
+                .contains("unknown block kind")
+        );
     }
 
     #[test]
@@ -768,9 +916,21 @@ mod tests {
 
     #[test]
     fn stray_code_blocks_are_errors() {
-        assert!(errs("menu M\n- A\n```\nx\n```\n")[0].message.contains("must hold the drawing"));
-        assert!(errs("```roguescript\nfn x()\n```\n")[0].message.contains("not supported"));
-        assert!(errs("panel P\n```\nab\n")[0].message.contains("unterminated"));
+        assert!(
+            errs("menu M\n- A\n```\nx\n```\n")[0]
+                .message
+                .contains("must hold the drawing")
+        );
+        assert!(
+            errs("```roguescript\nfn x()\n```\n")[0]
+                .message
+                .contains("not supported")
+        );
+        assert!(
+            errs("panel P\n```\nab\n")[0]
+                .message
+                .contains("unterminated")
+        );
     }
 
     #[test]
@@ -790,8 +950,14 @@ mod tests {
 
     #[test]
     fn trailing_emphasis_comments() {
-        assert_eq!(strip_emphasis("- HP now 8 max 8 ~~old value 6~~"), "- HP now 8 max 8");
-        assert_eq!(strip_emphasis("entity GOBLIN **basic enemy**"), "entity GOBLIN");
+        assert_eq!(
+            strip_emphasis("- HP now 8 max 8 ~~old value 6~~"),
+            "- HP now 8 max 8"
+        );
+        assert_eq!(
+            strip_emphasis("entity GOBLIN **basic enemy**"),
+            "entity GOBLIN"
+        );
         assert_eq!(strip_emphasis("- A ***x***"), "- A");
         assert_eq!(strip_emphasis("include content/**"), "include content/**");
         assert_eq!(strip_emphasis("- A ** spaced **"), "- A ** spaced **");
@@ -803,16 +969,34 @@ mod tests {
 
     #[test]
     fn header_parameters() {
-        let b = &blocks("panel GRAVE(who: text, cause, gold: number) refresh 1s\nab\n\nlegend:\n- a param who\n- b param gold\n")[0];
+        let b = &blocks(
+            "panel GRAVE(who: text, cause, gold: number) refresh 1s\nab\n\nlegend:\n- a param who\n- b param gold\n",
+        )[0];
         assert_eq!(b.name, "GRAVE");
         let p = b.params.as_ref().unwrap();
-        assert_eq!(p[0], Param { name: "who".into(), ty: Some("text".into()) });
-        assert_eq!(p[1], Param { name: "cause".into(), ty: None });
+        assert_eq!(
+            p[0],
+            Param {
+                name: "who".into(),
+                ty: Some("text".into())
+            }
+        );
+        assert_eq!(
+            p[1],
+            Param {
+                name: "cause".into(),
+                ty: None
+            }
+        );
         assert_eq!(b.args_text, "refresh 1s");
         let b = &blocks("menu SHOP.BUY(wares: list) list size 36x*\n- source $wares\n")[0];
         assert_eq!(b.name, "SHOP.BUY");
         assert_eq!(b.args_text, "list size 36x*");
-        assert!(errs("panel P(a b)\nx\n")[0].message.contains("bad parameter"));
+        assert!(
+            errs("panel P(a b)\nx\n")[0]
+                .message
+                .contains("bad parameter")
+        );
         assert!(errs("panel P(a\nx\n")[0].message.contains("missing `)`"));
     }
 
@@ -851,16 +1035,34 @@ mod tests {
     fn namespace_rules() {
         let pf = parse("t", "> c\nnamespace TOOLS\nmenu M\n- A\n").unwrap();
         assert_eq!(pf.namespace.as_deref(), Some("TOOLS"));
-        assert_eq!(pf.blocks().next().unwrap().namespace.as_deref(), Some("TOOLS"));
-        assert_eq!(pf.blocks().next().unwrap().items[0].namespace.as_deref(), Some("TOOLS"));
-        assert!(errs("menu M\n- A\n\nnamespace X\n")[0].message.contains("first line"));
-        assert!(errs("namespace X\nnamespace Y\n")[0].message.contains("only once"));
+        assert_eq!(
+            pf.blocks().next().unwrap().namespace.as_deref(),
+            Some("TOOLS")
+        );
+        assert_eq!(
+            pf.blocks().next().unwrap().items[0].namespace.as_deref(),
+            Some("TOOLS")
+        );
+        assert!(
+            errs("menu M\n- A\n\nnamespace X\n")[0]
+                .message
+                .contains("first line")
+        );
+        assert!(
+            errs("namespace X\nnamespace Y\n")[0]
+                .message
+                .contains("only once")
+        );
         assert!(errs("namespace lower\n")[0].message.contains("NAME"));
     }
 
     #[test]
     fn indented_keyword_is_not_header() {
-        assert!(errs("menu M\n  menu X\n")[0].message.contains("unexpected line"));
+        assert!(
+            errs("menu M\n  menu X\n")[0]
+                .message
+                .contains("unexpected line")
+        );
     }
 
     #[test]
@@ -868,13 +1070,20 @@ mod tests {
         let (ns, items) = parse_language("fi.rlml", "> Finnish\nnamespace UNDEAD\n# heading\nPAUSE.TITLE Tauko\nINTRO.START Aloita **heti** {^confirm}.\n").unwrap();
         assert_eq!(ns.as_deref(), Some("UNDEAD"));
         assert_eq!(items[0].key(), "PAUSE.TITLE");
-        assert_eq!(items[1].rest(1), "Aloita **heti** {^confirm}.", "no emphasis comments in language files");
+        assert_eq!(
+            items[1].rest(1),
+            "Aloita **heti** {^confirm}.",
+            "no emphasis comments in language files"
+        );
         assert!(parse_language("fi", "A a\nnamespace X\n").is_err());
     }
 
     #[test]
     fn top_level_split() {
-        assert_eq!(split_top_level("a, $(cut -d, -f1), \"x,y\"", ','), ["a", " $(cut -d, -f1)", " \"x,y\""]);
+        assert_eq!(
+            split_top_level("a, $(cut -d, -f1), \"x,y\"", ','),
+            ["a", " $(cut -d, -f1)", " \"x,y\""]
+        );
         assert_eq!(split_top_level("", ','), [""]);
     }
 
@@ -885,8 +1094,14 @@ mod tests {
         let s = b.script.as_ref().unwrap();
         assert_eq!(s.lang, "bash");
         assert_eq!(s.line, 5);
-        assert_eq!(s.lines, ["# comment", "", "  echo \"$X\" > out", "- not an item"]);
-        assert_eq!(s.text(), "# comment\n\n  echo \"$X\" > out\n- not an item\n");
+        assert_eq!(
+            s.lines,
+            ["# comment", "", "  echo \"$X\" > out", "- not an item"]
+        );
+        assert_eq!(
+            s.text(),
+            "# comment\n\n  echo \"$X\" > out\n- not an item\n"
+        );
         assert_eq!(b.items.len(), 2, "items continue after the script");
         // after a blank line, with a longer fence and no language
         let b = &blocks("command C\n- output LOG\n\nrun:\n\n````\n```\n````\n")[0];
@@ -896,11 +1111,31 @@ mod tests {
 
     #[test]
     fn run_script_errors() {
-        assert!(errs("command C\nrun:\necho hi\n")[0].message.contains("must be followed"));
-        assert!(errs("command C\nrun:\n")[0].message.contains("must be followed"));
-        assert!(errs("menu M\nrun:\n```\nx\n```\n")[0].message.contains("belongs to a command"));
-        assert!(errs("command C\nrun:\n```\nx\n")[0].message.contains("unterminated"));
-        assert!(errs("command C\nrun:\n```\nx\n```\nrun:\n```\ny\n```\n")[0].message.contains("duplicate"));
+        assert!(
+            errs("command C\nrun:\necho hi\n")[0]
+                .message
+                .contains("must be followed")
+        );
+        assert!(
+            errs("command C\nrun:\n")[0]
+                .message
+                .contains("must be followed")
+        );
+        assert!(
+            errs("menu M\nrun:\n```\nx\n```\n")[0]
+                .message
+                .contains("belongs to a command")
+        );
+        assert!(
+            errs("command C\nrun:\n```\nx\n")[0]
+                .message
+                .contains("unterminated")
+        );
+        assert!(
+            errs("command C\nrun:\n```\nx\n```\nrun:\n```\ny\n```\n")[0]
+                .message
+                .contains("duplicate")
+        );
     }
 
     #[test]

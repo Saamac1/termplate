@@ -26,7 +26,10 @@ pub struct MenuState {
 /// Case-insensitive subsequence match (fzf style).
 pub fn fuzzy_match(pattern: &str, text: &str) -> bool {
     let mut t = text.chars().flat_map(char::to_lowercase);
-    pattern.chars().flat_map(char::to_lowercase).all(|p| t.any(|c| c == p))
+    pattern
+        .chars()
+        .flat_map(char::to_lowercase)
+        .all(|p| t.any(|c| c == p))
 }
 
 impl MenuState {
@@ -44,14 +47,17 @@ impl MenuState {
         self.selected.retain(|k| keys.contains(k));
         self.refilter();
         if let Some(k) = current
-            && let Some(i) = self.visible.iter().position(|&i| self.all[i].key == k) {
-                self.cursor = i;
-            }
+            && let Some(i) = self.visible.iter().position(|&i| self.all[i].key == k)
+        {
+            self.cursor = i;
+        }
         self.clamp();
     }
 
     fn refilter(&mut self) {
-        self.visible = (0..self.all.len()).filter(|&i| fuzzy_match(&self.filter, &self.all[i].label)).collect();
+        self.visible = (0..self.all.len())
+            .filter(|&i| fuzzy_match(&self.filter, &self.all[i].label))
+            .collect();
     }
 
     fn clamp(&mut self) {
@@ -107,7 +113,11 @@ impl MenuState {
         for _ in 0..n.unsigned_abs() {
             if !self.step(dir) && wrap {
                 let start = self.cursor;
-                self.cursor = if dir > 0 { 0 } else { self.visible.len().saturating_sub(1) };
+                self.cursor = if dir > 0 {
+                    0
+                } else {
+                    self.visible.len().saturating_sub(1)
+                };
                 if self.current().is_some_and(|r| r.disabled) && !self.step(dir) {
                     self.cursor = start;
                 }
@@ -160,18 +170,30 @@ impl MenuState {
 
     /// Toggles multi-selection of the current row.
     pub fn toggle_selected(&mut self) {
-        if let Some(k) = self.current().filter(|r| !r.disabled).map(|r| r.key.clone())
-            && !self.selected.remove(&k) {
-                self.selected.insert(k);
-            }
+        if let Some(k) = self
+            .current()
+            .filter(|r| !r.disabled)
+            .map(|r| r.key.clone())
+            && !self.selected.remove(&k)
+        {
+            self.selected.insert(k);
+        }
     }
 
     /// Selected keys in row order (the current row when nothing is marked).
     pub fn selection(&self) -> Vec<String> {
         if self.selected.is_empty() {
-            return self.current().filter(|r| !r.disabled).map(|r| vec![r.key.clone()]).unwrap_or_default();
+            return self
+                .current()
+                .filter(|r| !r.disabled)
+                .map(|r| vec![r.key.clone()])
+                .unwrap_or_default();
         }
-        self.all.iter().filter(|r| self.selected.contains(&r.key)).map(|r| r.key.clone()).collect()
+        self.all
+            .iter()
+            .filter(|r| self.selected.contains(&r.key))
+            .map(|r| r.key.clone())
+            .collect()
     }
 
     /// Keeps the cursor inside a window of `height` rows.
@@ -198,7 +220,14 @@ mod tests {
     use super::*;
 
     fn rows(spec: &[(&str, bool)]) -> Vec<Row> {
-        spec.iter().map(|(k, d)| Row { key: k.to_string(), label: k.to_string(), columns: vec![], disabled: *d }).collect()
+        spec.iter()
+            .map(|(k, d)| Row {
+                key: k.to_string(),
+                label: k.to_string(),
+                columns: vec![],
+                disabled: *d,
+            })
+            .collect()
     }
 
     #[test]
@@ -229,7 +258,12 @@ mod tests {
 
     #[test]
     fn home_end() {
-        let mut m = MenuState::new(rows(&[("a", true), ("b", false), ("c", false), ("d", true)]));
+        let mut m = MenuState::new(rows(&[
+            ("a", true),
+            ("b", false),
+            ("c", false),
+            ("d", true),
+        ]));
         m.end();
         assert_eq!(m.current().unwrap().key, "c");
         m.home();
@@ -264,7 +298,11 @@ mod tests {
 
     #[test]
     fn filtering() {
-        let mut m = MenuState::new(rows(&[("auth.log", false), ("syslog", false), ("kern.log", false)]));
+        let mut m = MenuState::new(rows(&[
+            ("auth.log", false),
+            ("syslog", false),
+            ("kern.log", false),
+        ]));
         m.push_filter('s');
         m.push_filter('y');
         assert_eq!(m.len(), 1);
@@ -300,7 +338,13 @@ mod tests {
 
     #[test]
     fn scrolling() {
-        let mut m = MenuState::new(rows(&[("a", false), ("b", false), ("c", false), ("d", false), ("e", false)]));
+        let mut m = MenuState::new(rows(&[
+            ("a", false),
+            ("b", false),
+            ("c", false),
+            ("d", false),
+            ("e", false),
+        ]));
         m.move_by(4, false);
         m.scroll_into_view(2);
         assert_eq!(m.scroll, 3);

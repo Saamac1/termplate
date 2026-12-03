@@ -28,11 +28,11 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use termplate_core::engine::{Effect, Engine, InputEvent};
-use termplate_core::keys::{parse_binding, Binding};
-use termplate_core::model::parse_duration;
-use termplate_core::protocol::{encode_event, parse_host_line, Event};
 use termplate_core::Host;
+use termplate_core::engine::{Effect, Engine, InputEvent};
+use termplate_core::keys::{Binding, parse_binding};
+use termplate_core::model::parse_duration;
+use termplate_core::protocol::{Event, encode_event, parse_host_line};
 
 use crate::json;
 use crate::runloop::Protocol;
@@ -74,7 +74,10 @@ pub fn parse_steps(src: &str) -> Result<Vec<(usize, Step)>, String> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let (word, rest) = line.split_once(' ').map(|(w, r)| (w, r.trim())).unwrap_or((line, ""));
+        let (word, rest) = line
+            .split_once(' ')
+            .map(|(w, r)| (w, r.trim()))
+            .unwrap_or((line, ""));
         let args: Vec<&str> = rest.split_whitespace().collect();
         let step = match (word, args.as_slice()) {
             ("key", [_, ..]) => {
@@ -88,14 +91,22 @@ pub fn parse_steps(src: &str) -> Result<Vec<(usize, Step)>, String> {
                 }
                 Step::Input(events)
             }
-            ("type", _) if !rest.is_empty() => Step::Input(rest.chars().map(InputEvent::ch).collect()),
+            ("type", _) if !rest.is_empty() => {
+                Step::Input(rest.chars().map(InputEvent::ch).collect())
+            }
             ("mouse", [b, x, y]) => {
                 let (Ok(x), Ok(y)) = (x.parse(), y.parse()) else {
                     return Err(format!("line {n}: `mouse BINDING X Y`"));
                 };
                 match parse_binding(b) {
-                    Ok(binding @ Binding::Mouse(..)) => Step::Input(vec![InputEvent::Mouse { binding, x, y }]),
-                    _ => return Err(format!("line {n}: `{b}` is not a mouse binding (click, rclick, wheel.up…)")),
+                    Ok(binding @ Binding::Mouse(..)) => {
+                        Step::Input(vec![InputEvent::Mouse { binding, x, y }])
+                    }
+                    _ => {
+                        return Err(format!(
+                            "line {n}: `{b}` is not a mouse binding (click, rclick, wheel.up…)"
+                        ));
+                    }
                 }
             }
             ("wait", []) => Step::Wait(DEFAULT_WAIT),
@@ -107,7 +118,10 @@ pub fn parse_steps(src: &str) -> Result<Vec<(usize, Step)>, String> {
             }
             ("screen", []) => Step::Screen,
             ("send", _) if !rest.is_empty() => Step::Send(rest.to_string()),
-            ("expect" | "reject", _) if !rest.is_empty() => Step::Expect { text: rest.to_string(), present: word == "expect" },
+            ("expect" | "reject", _) if !rest.is_empty() => Step::Expect {
+                text: rest.to_string(),
+                present: word == "expect",
+            },
             _ => {
                 return Err(format!(
                     "line {n}: unknown step `{line}` (key, type, mouse, wait, sleep, resize, screen, send, expect, reject)"
@@ -147,7 +161,9 @@ impl<W: Write> Run<'_, W> {
         for effect in self.engine.take_effects() {
             match effect {
                 Effect::Quit => self.finished = self.finished.take().or(Some((0, None))),
-                Effect::Exit { code, output } => self.finished = self.finished.take().or(Some((code, output))),
+                Effect::Exit { code, output } => {
+                    self.finished = self.finished.take().or(Some((code, output)))
+                }
                 Effect::Event(e) if self.serve.is_some() => self.emit(&e)?,
                 Effect::Event(_) => {}
             }
@@ -162,7 +178,12 @@ impl<W: Write> Run<'_, W> {
     }
 
     fn screen(&mut self) -> Vec<String> {
-        self.engine.render().rows().into_iter().map(|r| r.trim_end().to_string()).collect()
+        self.engine
+            .render()
+            .rows()
+            .into_iter()
+            .map(|r| r.trim_end().to_string())
+            .collect()
     }
 
     fn step(&mut self, step: &Step) -> Result<(), String> {
@@ -194,7 +215,9 @@ impl<W: Write> Run<'_, W> {
                 let end = Instant::now() + *t;
                 while Instant::now() < end && self.finished.is_none() {
                     self.settle().map_err(io)?;
-                    thread::sleep(Duration::from_millis(5).min(end.saturating_duration_since(Instant::now())));
+                    thread::sleep(
+                        Duration::from_millis(5).min(end.saturating_duration_since(Instant::now())),
+                    );
                 }
                 self.settle().map_err(io)?;
             }
@@ -214,14 +237,19 @@ impl<W: Write> Run<'_, W> {
                     Some(Protocol::Lines) => parse_host_line(line),
                 };
                 if let Err(e) = parsed.and_then(|m| self.engine.apply(self.host, m)) {
-                    self.emit(&Event::new("error", "protocol", Some(&e))).map_err(io)?;
+                    self.emit(&Event::new("error", "protocol", Some(&e)))
+                        .map_err(io)?;
                 }
                 self.effects().map_err(io)?;
             }
             Step::Expect { text, present } => {
                 let rows = self.screen();
                 if rows.iter().any(|r| r.contains(text.as_str())) != *present {
-                    let what = if *present { "not on the screen" } else { "on the screen" };
+                    let what = if *present {
+                        "not on the screen"
+                    } else {
+                        "on the screen"
+                    };
                     return Err(format!("`{text}` is {what}:\n{}", rows.join("\n")));
                 }
             }
@@ -237,12 +265,28 @@ pub enum Outcome {
     Done(i32),
     /// A step failed (line, message); `expect` failures exit with
     /// [`EXPECT_FAILED`], others are errors.
-    Failed { line: usize, message: String, expect: bool },
+    Failed {
+        line: usize,
+        message: String,
+        expect: bool,
+    },
 }
 
 /// Runs `steps` on a started engine, writing to `out`.
-pub fn run(engine: &mut Engine, host: &mut dyn Host, serve: Option<Protocol>, steps: &[(usize, Step)], out: impl Write) -> io::Result<Outcome> {
-    let mut r = Run { engine, host, serve, out, finished: None };
+pub fn run(
+    engine: &mut Engine,
+    host: &mut dyn Host,
+    serve: Option<Protocol>,
+    steps: &[(usize, Step)],
+    out: impl Write,
+) -> io::Result<Outcome> {
+    let mut r = Run {
+        engine,
+        host,
+        serve,
+        out,
+        finished: None,
+    };
     r.effects()?;
     let mut result = Outcome::Done(0);
     for (line, step) in steps {
@@ -251,11 +295,19 @@ pub fn run(engine: &mut Engine, host: &mut dyn Host, serve: Option<Protocol>, st
             if matches!(step, Step::Wait(_) | Step::Sleep(_)) {
                 continue;
             }
-            result = Outcome::Failed { line: *line, message: "the program already ended".into(), expect: false };
+            result = Outcome::Failed {
+                line: *line,
+                message: "the program already ended".into(),
+                expect: false,
+            };
             break;
         }
         if let Err(message) = r.step(step) {
-            result = Outcome::Failed { line: *line, message, expect: matches!(step, Step::Expect { .. }) };
+            result = Outcome::Failed {
+                line: *line,
+                message,
+                expect: matches!(step, Step::Expect { .. }),
+            };
             break;
         }
     }
@@ -287,28 +339,86 @@ mod tests {
     #[test]
     fn steps_parse() {
         let s = parse_steps("# comment\n\nkey j ctrl+q enter\ntype a b\nmouse click 3 4\nwait\nwait 2s\nsleep 200ms\nresize 100x30\nscreen\nsend set A 1\nexpect Hello world\nreject Error\n").unwrap();
-        let ctrl = Mods { ctrl: true, ..Default::default() };
-        assert_eq!(s[0], (3, Step::Input(vec![InputEvent::ch('j'), InputEvent::Key(KeyCode::Char('q'), ctrl), InputEvent::key(KeyCode::Enter)])));
-        assert_eq!(s[1].1, Step::Input(vec![InputEvent::ch('a'), InputEvent::ch(' '), InputEvent::ch('b')]));
-        assert!(matches!(&s[2].1, Step::Input(v) if matches!(v[0], InputEvent::Mouse { x: 3, y: 4, .. })));
+        let ctrl = Mods {
+            ctrl: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            s[0],
+            (
+                3,
+                Step::Input(vec![
+                    InputEvent::ch('j'),
+                    InputEvent::Key(KeyCode::Char('q'), ctrl),
+                    InputEvent::key(KeyCode::Enter)
+                ])
+            )
+        );
+        assert_eq!(
+            s[1].1,
+            Step::Input(vec![
+                InputEvent::ch('a'),
+                InputEvent::ch(' '),
+                InputEvent::ch('b')
+            ])
+        );
+        assert!(
+            matches!(&s[2].1, Step::Input(v) if matches!(v[0], InputEvent::Mouse { x: 3, y: 4, .. }))
+        );
         assert_eq!(s[3].1, Step::Wait(DEFAULT_WAIT));
         assert_eq!(s[4].1, Step::Wait(Duration::from_secs(2)));
         assert_eq!(s[5].1, Step::Sleep(Duration::from_millis(200)));
         assert_eq!(s[6].1, Step::Resize(100, 30));
         assert_eq!(s[7].1, Step::Screen);
         assert_eq!(s[8].1, Step::Send("set A 1".into()));
-        assert_eq!(s[9].1, Step::Expect { text: "Hello world".into(), present: true });
-        assert_eq!(s[10].1, Step::Expect { text: "Error".into(), present: false });
+        assert_eq!(
+            s[9].1,
+            Step::Expect {
+                text: "Hello world".into(),
+                present: true
+            }
+        );
+        assert_eq!(
+            s[10].1,
+            Step::Expect {
+                text: "Error".into(),
+                present: false
+            }
+        );
     }
 
     #[test]
     fn step_errors_name_the_line() {
-        assert!(parse_steps("screen\nkey hyper+k\n").unwrap_err().starts_with("line 2:"));
-        assert!(parse_steps("key click\n").unwrap_err().contains("not a key"));
-        assert!(parse_steps("mouse j 1 2\n").unwrap_err().contains("not a mouse binding"));
-        assert!(parse_steps("wait soon\n").unwrap_err().contains("bad duration"));
-        assert!(parse_steps("press j\n").unwrap_err().contains("unknown step"));
-        assert!(parse_steps("expect\n").unwrap_err().contains("unknown step"));
+        assert!(
+            parse_steps("screen\nkey hyper+k\n")
+                .unwrap_err()
+                .starts_with("line 2:")
+        );
+        assert!(
+            parse_steps("key click\n")
+                .unwrap_err()
+                .contains("not a key")
+        );
+        assert!(
+            parse_steps("mouse j 1 2\n")
+                .unwrap_err()
+                .contains("not a mouse binding")
+        );
+        assert!(
+            parse_steps("wait soon\n")
+                .unwrap_err()
+                .contains("bad duration")
+        );
+        assert!(
+            parse_steps("press j\n")
+                .unwrap_err()
+                .contains("unknown step")
+        );
+        assert!(
+            parse_steps("expect\n")
+                .unwrap_err()
+                .contains("unknown step")
+        );
     }
 
     #[test]

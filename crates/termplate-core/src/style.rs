@@ -69,7 +69,11 @@ pub const TERMINAL_COLORS: &[(&str, Color)] = &[
 
 /// `5a5a6e` (D 9.1: six lower-case hex digits, no `#`).
 pub fn parse_hex(s: &str) -> Option<Color> {
-    if s.len() != 6 || !s.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
+    if s.len() != 6
+        || !s
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    {
         return None;
     }
     let n = u32::from_str_radix(s, 16).ok()?;
@@ -125,7 +129,11 @@ impl Style {
     }
 
     pub fn without_colors(self) -> Style {
-        Style { fg: None, bg: None, attrs: self.attrs }
+        Style {
+            fg: None,
+            bg: None,
+            attrs: self.attrs,
+        }
     }
 }
 
@@ -168,7 +176,8 @@ impl Border {
 
 /// Variant names a style row may use (`MENU.selected`).
 pub const VARIANTS: &[&str] = &[
-    "selected", "disabled", "title", "header", "input", "field", "bar", "border", "stderr", "status", "warning", "dim",
+    "selected", "disabled", "title", "header", "input", "field", "bar", "border", "stderr",
+    "status", "warning", "dim",
 ];
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -202,8 +211,12 @@ impl StyleSheet {
         while i < words.len() {
             match words[i] {
                 w @ ("fg" | "bg") => {
-                    let v = words.get(i + 1).ok_or_else(|| format!("`{w}` needs a color"))?;
-                    let c = self.color(v).ok_or_else(|| format!("unknown color `{v}`"))?;
+                    let v = words
+                        .get(i + 1)
+                        .ok_or_else(|| format!("`{w}` needs a color"))?;
+                    let c = self
+                        .color(v)
+                        .ok_or_else(|| format!("unknown color `{v}`"))?;
                     if w == "fg" {
                         row.style.fg = Some(c);
                     } else {
@@ -212,12 +225,20 @@ impl StyleSheet {
                     i += 2;
                 }
                 "border" => {
-                    let v = words.get(i + 1).ok_or("`border` needs a style (single, double, rounded, heavy, ascii, none)")?;
-                    row.border = Some(Border::parse(v).ok_or_else(|| format!("unknown border `{v}`"))?);
+                    let v = words.get(i + 1).ok_or(
+                        "`border` needs a style (single, double, rounded, heavy, ascii, none)",
+                    )?;
+                    row.border =
+                        Some(Border::parse(v).ok_or_else(|| format!("unknown border `{v}`"))?);
                     i += 2;
                 }
                 a if row.style.attrs.set(a) => i += 1,
-                other => return Err(format!("unknown style word `{other}` (fg, bg, border, {})", ATTR_NAMES.join(", "))),
+                other => {
+                    return Err(format!(
+                        "unknown style word `{other}` (fg, bg, border, {})",
+                        ATTR_NAMES.join(", ")
+                    ));
+                }
             }
         }
         Ok(row)
@@ -229,7 +250,10 @@ impl StyleSheet {
         let mut style = builtin(role);
         for name in chain {
             if let Some(r) = self.rows.get(name) {
-                style = style.over(Style { attrs: Attrs::default(), ..r.style });
+                style = style.over(Style {
+                    attrs: Attrs::default(),
+                    ..r.style
+                });
             }
         }
         for name in chain {
@@ -242,7 +266,10 @@ impl StyleSheet {
 
     /// The border configured for the innermost name that has one.
     pub fn border(&self, chain: &[String]) -> Option<Border> {
-        chain.iter().rev().find_map(|n| self.rows.get(n).and_then(|r| r.border))
+        chain
+            .iter()
+            .rev()
+            .find_map(|n| self.rows.get(n).and_then(|r| r.border))
     }
 }
 
@@ -255,16 +282,50 @@ pub fn builtin(role: Role) -> Style {
         x
     };
     match role {
-        Role::Title => Style { attrs: a(|x| x.bold = true), ..Default::default() },
-        Role::Field => Style { fg: Some(Color::Cyan), ..Default::default() },
-        Role::Selected => Style { attrs: a(|x| x.reverse = true), ..Default::default() },
-        Role::Disabled => Style { fg: Some(Color::DarkGrey), ..Default::default() },
-        Role::Dim | Role::Input => Style { attrs: a(|x| x.underline = true), ..Default::default() },
-        Role::Stderr => Style { fg: Some(Color::Red), ..Default::default() },
-        Role::Warning => Style { fg: Some(Color::Yellow), attrs: a(|x| x.bold = true), ..Default::default() },
-        Role::Bar => Style { fg: Some(Color::Green), ..Default::default() },
-        Role::Header => Style { attrs: a(|x| { x.bold = true; x.underline = true }), ..Default::default() },
-        Role::Status => Style { attrs: a(|x| x.reverse = true), ..Default::default() },
+        Role::Title => Style {
+            attrs: a(|x| x.bold = true),
+            ..Default::default()
+        },
+        Role::Field => Style {
+            fg: Some(Color::Cyan),
+            ..Default::default()
+        },
+        Role::Selected => Style {
+            attrs: a(|x| x.reverse = true),
+            ..Default::default()
+        },
+        Role::Disabled => Style {
+            fg: Some(Color::DarkGrey),
+            ..Default::default()
+        },
+        Role::Dim | Role::Input => Style {
+            attrs: a(|x| x.underline = true),
+            ..Default::default()
+        },
+        Role::Stderr => Style {
+            fg: Some(Color::Red),
+            ..Default::default()
+        },
+        Role::Warning => Style {
+            fg: Some(Color::Yellow),
+            attrs: a(|x| x.bold = true),
+            ..Default::default()
+        },
+        Role::Bar => Style {
+            fg: Some(Color::Green),
+            ..Default::default()
+        },
+        Role::Header => Style {
+            attrs: a(|x| {
+                x.bold = true;
+                x.underline = true
+            }),
+            ..Default::default()
+        },
+        Role::Status => Style {
+            attrs: a(|x| x.reverse = true),
+            ..Default::default()
+        },
         Role::Normal | Role::Border => Style::default(),
     }
 }
@@ -275,7 +336,8 @@ mod tests {
 
     fn sheet() -> StyleSheet {
         let mut s = StyleSheet::default();
-        s.palette.insert("STONE".into(), Color::Rgb(0x5a, 0x5a, 0x6e));
+        s.palette
+            .insert("STONE".into(), Color::Rgb(0x5a, 0x5a, 0x6e));
         s
     }
 
@@ -299,41 +361,73 @@ mod tests {
     #[test]
     fn style_rows() {
         let s = sheet();
-        let r = s.parse_row(&["border", "single", "fg", "STONE", "bg", "black", "bold"]).unwrap();
+        let r = s
+            .parse_row(&["border", "single", "fg", "STONE", "bg", "black", "bold"])
+            .unwrap();
         assert_eq!(r.border, Some(Border::Single));
         assert_eq!(r.style.fg, Some(Color::Rgb(0x5a, 0x5a, 0x6e)));
         assert_eq!(r.style.bg, Some(Color::Black));
         assert!(r.style.attrs.bold);
         assert!(s.parse_row(&["fg"]).is_err());
-        assert!(s.parse_row(&["fg", "mauve"]).unwrap_err().contains("unknown color"));
+        assert!(
+            s.parse_row(&["fg", "mauve"])
+                .unwrap_err()
+                .contains("unknown color")
+        );
         assert!(s.parse_row(&["border", "wavy"]).is_err());
-        assert!(s.parse_row(&["blink"]).unwrap_err().contains("unknown style word"));
+        assert!(
+            s.parse_row(&["blink"])
+                .unwrap_err()
+                .contains("unknown style word")
+        );
     }
 
     #[test]
     fn resolution_layers_area_and_variant() {
         let mut s = sheet();
-        s.rows.insert("LOG".into(), s.parse_row(&["fg", "white", "bg", "STONE"]).unwrap());
-        s.rows.insert("LOG.stderr".into(), s.parse_row(&["fg", "yellow"]).unwrap());
-        s.rows.insert("MENU.selected".into(), s.parse_row(&["fg", "black", "bg", "cyan"]).unwrap());
+        s.rows.insert(
+            "LOG".into(),
+            s.parse_row(&["fg", "white", "bg", "STONE"]).unwrap(),
+        );
+        s.rows
+            .insert("LOG.stderr".into(), s.parse_row(&["fg", "yellow"]).unwrap());
+        s.rows.insert(
+            "MENU.selected".into(),
+            s.parse_row(&["fg", "black", "bg", "cyan"]).unwrap(),
+        );
         let log = vec!["LOG".to_string()];
         assert_eq!(s.resolve(&log, Role::Normal).fg, Some(Color::White));
         assert_eq!(s.resolve(&log, Role::Stderr).fg, Some(Color::Yellow));
-        assert_eq!(s.resolve(&log, Role::Stderr).bg, Some(Color::Rgb(0x5a, 0x5a, 0x6e)), "area background stays");
+        assert_eq!(
+            s.resolve(&log, Role::Stderr).bg,
+            Some(Color::Rgb(0x5a, 0x5a, 0x6e)),
+            "area background stays"
+        );
         let menu = vec!["MENU".to_string(), "MAIN_MENU".to_string()];
         let sel = s.resolve(&menu, Role::Selected);
         assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
         assert!(sel.attrs.reverse, "built-in attributes remain");
-        assert_eq!(s.resolve(&[], Role::Stderr).fg, Some(Color::Red), "built-in look");
+        assert_eq!(
+            s.resolve(&[], Role::Stderr).fg,
+            Some(Color::Red),
+            "built-in look"
+        );
     }
 
     #[test]
     fn borders() {
         let mut s = sheet();
-        s.rows.insert("MENU".into(), s.parse_row(&["border", "double"]).unwrap());
-        s.rows.insert("SETTINGS".into(), s.parse_row(&["border", "rounded"]).unwrap());
+        s.rows
+            .insert("MENU".into(), s.parse_row(&["border", "double"]).unwrap());
+        s.rows.insert(
+            "SETTINGS".into(),
+            s.parse_row(&["border", "rounded"]).unwrap(),
+        );
         assert_eq!(s.border(&["MENU".into()]), Some(Border::Double));
-        assert_eq!(s.border(&["MENU".into(), "SETTINGS".into()]), Some(Border::Rounded));
+        assert_eq!(
+            s.border(&["MENU".into(), "SETTINGS".into()]),
+            Some(Border::Rounded)
+        );
         assert_eq!(Border::Ascii.chars().unwrap()[2], '+');
         assert!(Border::None.chars().is_none());
     }

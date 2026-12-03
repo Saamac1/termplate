@@ -136,7 +136,10 @@ pub fn parse_template(src: &str) -> Result<Template, String> {
             }
             '"' => in_dq = !in_dq,
             '\'' if !in_dq => {
-                let end = chars[i + 1..].iter().position(|&c| c == '\'').ok_or("unterminated ' quote")?;
+                let end = chars[i + 1..]
+                    .iter()
+                    .position(|&c| c == '\'')
+                    .ok_or("unterminated ' quote")?;
                 lit.extend(&chars[i + 1..i + 1 + end]);
                 i += end + 2;
                 continue;
@@ -153,9 +156,15 @@ pub fn parse_template(src: &str) -> Result<Template, String> {
                 continue;
             }
             '$' if chars.get(i + 1) == Some(&'{') => {
-                let end = chars[i + 2..].iter().position(|&c| c == '}').ok_or("unterminated ${")?;
+                let end = chars[i + 2..]
+                    .iter()
+                    .position(|&c| c == '}')
+                    .ok_or("unterminated ${")?;
                 let name: String = chars[i + 2..i + 2 + end].iter().collect();
-                if name.is_empty() || !name.starts_with(is_name_start) || !name.chars().all(is_name_char) {
+                if name.is_empty()
+                    || !name.starts_with(is_name_start)
+                    || !name.chars().all(is_name_char)
+                {
                     return Err(format!("bad variable name `{name}`"));
                 }
                 flush(&mut lit, &mut parts);
@@ -189,8 +198,10 @@ pub fn parse_cond(src: &str) -> Result<Cond, String> {
     if tokens.is_empty() {
         return Err("empty condition".into());
     }
-    let words: Vec<(String, bool, &str)> =
-        tokens.iter().map(|t| (t.text.clone(), t.quoted, &src[t.start..t.end])).collect();
+    let words: Vec<(String, bool, &str)> = tokens
+        .iter()
+        .map(|t| (t.text.clone(), t.quoted, &src[t.start..t.end]))
+        .collect();
     let mut p = CondParser { words, pos: 0 };
     let c = p.or()?;
     if p.pos < p.words.len() {
@@ -207,7 +218,9 @@ struct CondParser<'a> {
 
 impl CondParser<'_> {
     fn peek_kw(&self, kw: &str) -> bool {
-        self.words.get(self.pos).is_some_and(|(t, q, _)| !q && t == kw)
+        self.words
+            .get(self.pos)
+            .is_some_and(|(t, q, _)| !q && t == kw)
     }
 
     fn or(&mut self) -> Result<Cond, String> {
@@ -216,7 +229,11 @@ impl CondParser<'_> {
             self.pos += 1;
             items.push(self.and()?);
         }
-        Ok(if items.len() == 1 { items.pop().unwrap() } else { Cond::Or(items) })
+        Ok(if items.len() == 1 {
+            items.pop().unwrap()
+        } else {
+            Cond::Or(items)
+        })
     }
 
     fn and(&mut self) -> Result<Cond, String> {
@@ -225,7 +242,11 @@ impl CondParser<'_> {
             self.pos += 1;
             items.push(self.not()?);
         }
-        Ok(if items.len() == 1 { items.pop().unwrap() } else { Cond::And(items) })
+        Ok(if items.len() == 1 {
+            items.pop().unwrap()
+        } else {
+            Cond::And(items)
+        })
     }
 
     fn not(&mut self) -> Result<Cond, String> {
@@ -240,7 +261,9 @@ impl CondParser<'_> {
         let Some((text, quoted, raw)) = self.words.get(self.pos).cloned() else {
             return Err("missing operand".into());
         };
-        if !quoted && ["and", "or", "not", "==", "!=", "<", ">", "<=", ">="].contains(&text.as_str()) {
+        if !quoted
+            && ["and", "or", "not", "==", "!=", "<", ">", "<=", ">="].contains(&text.as_str())
+        {
             return Err(format!("expected a value, found `{text}`"));
         }
         self.pos += 1;
@@ -315,25 +338,49 @@ mod tests {
     #[test]
     fn template_variables() {
         assert_eq!(parse_template("$TARGET").unwrap().0, [var("TARGET")]);
-        assert_eq!(parse_template("FILE: $it").unwrap().0, [lit("FILE: "), var("it")]);
-        assert_eq!(parse_template("${A}x$B").unwrap().0, [var("A"), lit("x"), var("B")]);
+        assert_eq!(
+            parse_template("FILE: $it").unwrap().0,
+            [lit("FILE: "), var("it")]
+        );
+        assert_eq!(
+            parse_template("${A}x$B").unwrap().0,
+            [var("A"), lit("x"), var("B")]
+        );
         assert_eq!(parse_template("cost $5").unwrap().0, [lit("cost $5")]);
-        assert_eq!(parse_template("$TARGET").unwrap().single_var(), Some("TARGET"));
+        assert_eq!(
+            parse_template("$TARGET").unwrap().single_var(),
+            Some("TARGET")
+        );
         assert_eq!(parse_template("$A$B").unwrap().single_var(), None);
     }
 
     #[test]
     fn template_commands() {
-        assert_eq!(parse_template("$(df -h / | tail -1)").unwrap().0, [cmd("df -h / | tail -1")]);
-        assert_eq!(parse_template("$(echo $(date))").unwrap().0, [cmd("echo $(date)")]);
+        assert_eq!(
+            parse_template("$(df -h / | tail -1)").unwrap().0,
+            [cmd("df -h / | tail -1")]
+        );
+        assert_eq!(
+            parse_template("$(echo $(date))").unwrap().0,
+            [cmd("echo $(date)")]
+        );
         assert_eq!(parse_template("$(echo ')')").unwrap().0, [cmd("echo ')'")]);
-        assert_eq!(parse_template("$(echo \")\")").unwrap().0, [cmd("echo \")\"")]);
-        assert_eq!(parse_template("$(cut -d' ' -f1 /proc/loadavg)").unwrap().0, [cmd("cut -d' ' -f1 /proc/loadavg")]);
+        assert_eq!(
+            parse_template("$(echo \")\")").unwrap().0,
+            [cmd("echo \")\"")]
+        );
+        assert_eq!(
+            parse_template("$(cut -d' ' -f1 /proc/loadavg)").unwrap().0,
+            [cmd("cut -d' ' -f1 /proc/loadavg")]
+        );
     }
 
     #[test]
     fn template_quotes_and_escapes() {
-        assert_eq!(parse_template("\"/mnt/my backup\"").unwrap().0, [lit("/mnt/my backup")]);
+        assert_eq!(
+            parse_template("\"/mnt/my backup\"").unwrap().0,
+            [lit("/mnt/my backup")]
+        );
         assert_eq!(parse_template("\"a $X\"").unwrap().0, [lit("a "), var("X")]);
         assert_eq!(parse_template("'$X'").unwrap().0, [lit("$X")]);
         assert_eq!(parse_template("\\$X").unwrap().0, [lit("$X")]);
@@ -354,11 +401,24 @@ mod tests {
     fn conditions_parse() {
         assert_eq!(
             parse_cond("$LEVEL > 5").unwrap(),
-            Cond::Cmp(Template(vec![var("LEVEL")]), Op::Gt, Template(vec![lit("5")]))
+            Cond::Cmp(
+                Template(vec![var("LEVEL")]),
+                Op::Gt,
+                Template(vec![lit("5")])
+            )
         );
-        assert_eq!(parse_cond("$TARGET == \"\"").unwrap(), Cond::Cmp(Template(vec![var("TARGET")]), Op::Eq, Template(vec![])));
-        assert_eq!(parse_cond("not ok $(test -d $TARGET)").unwrap(), Cond::Not(Box::new(Cond::Ok("test -d $TARGET".into()))));
-        assert_eq!(parse_cond("$VERBOSE").unwrap(), Cond::Truthy(Template(vec![var("VERBOSE")])));
+        assert_eq!(
+            parse_cond("$TARGET == \"\"").unwrap(),
+            Cond::Cmp(Template(vec![var("TARGET")]), Op::Eq, Template(vec![]))
+        );
+        assert_eq!(
+            parse_cond("not ok $(test -d $TARGET)").unwrap(),
+            Cond::Not(Box::new(Cond::Ok("test -d $TARGET".into())))
+        );
+        assert_eq!(
+            parse_cond("$VERBOSE").unwrap(),
+            Cond::Truthy(Template(vec![var("VERBOSE")]))
+        );
     }
 
     #[test]
@@ -367,7 +427,9 @@ mod tests {
         let c = parse_cond("$A or $B and not $C").unwrap();
         let Cond::Or(items) = c else { panic!() };
         assert_eq!(items.len(), 2);
-        let Cond::And(inner) = &items[1] else { panic!() };
+        let Cond::And(inner) = &items[1] else {
+            panic!()
+        };
         assert!(matches!(inner[1], Cond::Not(_)));
     }
 
@@ -377,7 +439,11 @@ mod tests {
         assert!(parse_cond("$A ==").unwrap_err().contains("missing operand"));
         assert!(parse_cond("$A = 1").unwrap_err().contains("use `==`"));
         assert!(parse_cond("$A $B").unwrap_err().contains("unexpected"));
-        assert!(parse_cond("ok $A").unwrap_err().contains("needs a $(command)"));
+        assert!(
+            parse_cond("ok $A")
+                .unwrap_err()
+                .contains("needs a $(command)")
+        );
         assert!(parse_cond("and $A").is_err());
         assert!(parse_cond("not").is_err());
     }

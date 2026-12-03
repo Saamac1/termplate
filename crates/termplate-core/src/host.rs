@@ -15,7 +15,11 @@ pub struct Expr {
 
 impl Expr {
     pub fn new(src: impl Into<String>, file: impl Into<String>, line: usize) -> Self {
-        Expr { src: src.into(), file: file.into(), line }
+        Expr {
+            src: src.into(),
+            file: file.into(),
+            line,
+        }
     }
     /// An expression without a source location (tests, protocol).
     pub fn bare(src: impl Into<String>) -> Self {
@@ -44,7 +48,12 @@ pub struct Scope<'a> {
 
 impl<'a> Scope<'a> {
     pub fn new(vars: &'a Vars) -> Self {
-        Scope { vars: Some(vars), params: None, it: None, value: None }
+        Scope {
+            vars: Some(vars),
+            params: None,
+            it: None,
+            value: None,
+        }
     }
     pub fn with_params(mut self, params: &'a BTreeMap<String, String>) -> Self {
         self.params = Some(params);
@@ -74,8 +83,10 @@ impl<'a> Scope<'a> {
     /// Environment for a command: every variable and parameter plus
     /// `IT`/`VALUE`.
     pub fn env(&self) -> Vec<(String, String)> {
-        let mut env: Vec<(String, String)> =
-            self.vars.map(|v| v.iter().map(|(k, v)| (k.clone(), v.to_text())).collect()).unwrap_or_default();
+        let mut env: Vec<(String, String)> = self
+            .vars
+            .map(|v| v.iter().map(|(k, v)| (k.clone(), v.to_text())).collect())
+            .unwrap_or_default();
         if let Some(p) = self.params {
             env.extend(p.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
@@ -109,7 +120,12 @@ impl OwnedScope {
     }
 
     pub fn scope(&self) -> Scope<'_> {
-        Scope { vars: Some(&self.vars), params: Some(&self.params), it: self.it.clone(), value: self.value.clone() }
+        Scope {
+            vars: Some(&self.vars),
+            params: Some(&self.params),
+            it: self.it.clone(),
+            value: self.value.clone(),
+        }
     }
 }
 
@@ -119,16 +135,20 @@ pub enum EvalRequest {
     /// Each expression in order.
     Batch(Vec<(Expr, ExprKind)>),
     /// A list menu: the source, then `each` for every item with `$it` set.
-    Rows { source: Expr, each: Vec<(Expr, ExprKind)> },
+    Rows {
+        source: Expr,
+        each: Vec<(Expr, ExprKind)>,
+    },
 }
 
 impl EvalRequest {
     pub fn exprs(&self) -> Box<dyn Iterator<Item = (&Expr, ExprKind)> + '_> {
         match self {
             EvalRequest::Batch(v) => Box::new(v.iter().map(|(e, k)| (e, *k))),
-            EvalRequest::Rows { source, each } => {
-                Box::new(std::iter::once((source, ExprKind::Source)).chain(each.iter().map(|(e, k)| (e, *k))))
-            }
+            EvalRequest::Rows { source, each } => Box::new(
+                std::iter::once((source, ExprKind::Source))
+                    .chain(each.iter().map(|(e, k)| (e, *k))),
+            ),
         }
     }
 }
@@ -159,15 +179,30 @@ fn eval_one(host: &mut dyn Host, e: &Expr, kind: ExprKind, scope: &Scope) -> Eva
 /// Evaluates `req` here and now; what [`Host::eval_async`] does elsewhere.
 pub fn eval_now(host: &mut dyn Host, req: &EvalRequest, scope: &Scope) -> EvalResults {
     match req {
-        EvalRequest::Batch(items) => EvalResults::Batch(items.iter().map(|(e, k)| eval_one(host, e, *k, scope)).collect()),
+        EvalRequest::Batch(items) => EvalResults::Batch(
+            items
+                .iter()
+                .map(|(e, k)| eval_one(host, e, *k, scope))
+                .collect(),
+        ),
         EvalRequest::Rows { source, each } => {
-            let items: Vec<String> = host.eval_source(source, scope).iter().map(Value::to_text).collect();
+            let items: Vec<String> = host
+                .eval_source(source, scope)
+                .iter()
+                .map(Value::to_text)
+                .collect();
             EvalResults::Rows(
                 items
                     .into_iter()
                     .map(|it| {
-                        let row_scope = Scope { it: Some(it.clone()), ..scope.clone() };
-                        let r = each.iter().map(|(e, k)| eval_one(host, e, *k, &row_scope)).collect();
+                        let row_scope = Scope {
+                            it: Some(it.clone()),
+                            ..scope.clone()
+                        };
+                        let r = each
+                            .iter()
+                            .map(|(e, k)| eval_one(host, e, *k, &row_scope))
+                            .collect();
                         (it, r)
                     })
                     .collect(),
@@ -235,7 +270,11 @@ pub type JobId = u64;
 #[derive(Debug, Clone, PartialEq)]
 pub enum JobEvent {
     /// One line of output, without the line end.
-    Line { job: JobId, text: String, stderr: bool },
+    Line {
+        job: JobId,
+        text: String,
+        stderr: bool,
+    },
     /// The command ended. The output came earlier as `Line` events, so the
     /// outcome's `stdout` and `stderr` are empty.
     Done { job: JobId, outcome: Outcome },
@@ -280,7 +319,11 @@ pub trait Host {
     /// Load-time check of a command's interpreter and, when given, its
     /// `run:` script (spec §6.1). The error may name a line of the script
     /// (1-based).
-    fn check_script(&mut self, _shell: &str, _script: Option<&str>) -> Result<(), (Option<usize>, String)> {
+    fn check_script(
+        &mut self,
+        _shell: &str,
+        _script: Option<&str>,
+    ) -> Result<(), (Option<usize>, String)> {
         Ok(())
     }
 }
@@ -318,16 +361,37 @@ impl TestHost {
     /// Ends a background job with its `run_results` entry: its output as
     /// lines, then `Done`.
     pub fn finish(&mut self, job: JobId) {
-        let Some(pos) = self.jobs.iter().position(|(id, _)| *id == job) else { return };
+        let Some(pos) = self.jobs.iter().position(|(id, _)| *id == job) else {
+            return;
+        };
         let (_, req) = self.jobs.remove(pos);
-        let out = self.run_results.get(&req.cmdline).cloned().unwrap_or_default();
+        let out = self
+            .run_results
+            .get(&req.cmdline)
+            .cloned()
+            .unwrap_or_default();
         for (text, stderr) in [(&out.stdout, false), (&out.stderr, true)] {
             for l in text.lines() {
-                self.events.push(JobEvent::Line { job, text: l.to_string(), stderr });
+                self.events.push(JobEvent::Line {
+                    job,
+                    text: l.to_string(),
+                    stderr,
+                });
             }
         }
-        let status = if self.cancelled.contains(&job) { 143 } else { out.status };
-        self.events.push(JobEvent::Done { job, outcome: Outcome { status, timed_out: out.timed_out, ..Default::default() } });
+        let status = if self.cancelled.contains(&job) {
+            143
+        } else {
+            out.status
+        };
+        self.events.push(JobEvent::Done {
+            job,
+            outcome: Outcome {
+                status,
+                timed_out: out.timed_out,
+                ..Default::default()
+            },
+        });
     }
 
     /// Answers the queued `eval_async` requests.
@@ -357,14 +421,21 @@ impl TestHost {
         match s {
             "true" => Value::Bool(true),
             "false" => Value::Bool(false),
-            _ => s.parse::<f64>().map(Value::Number).unwrap_or_else(|_| Value::Text(s.to_string())),
+            _ => s
+                .parse::<f64>()
+                .map(Value::Number)
+                .unwrap_or_else(|_| Value::Text(s.to_string())),
         }
     }
 }
 
 impl Host for TestHost {
     fn check(&mut self, expr: &Expr, _kind: ExprKind) -> Result<(), String> {
-        if self.reject.contains(&expr.src) { Err(format!("bad expression `{}`", expr.src)) } else { Ok(()) }
+        if self.reject.contains(&expr.src) {
+            Err(format!("bad expression `{}`", expr.src))
+        } else {
+            Ok(())
+        }
     }
 
     fn eval_value(&mut self, expr: &Expr, scope: &Scope) -> Value {
@@ -386,12 +457,19 @@ impl Host for TestHost {
     }
 
     fn eval_source(&mut self, expr: &Expr, scope: &Scope) -> Vec<Value> {
-        self.atom(&expr.src, scope).as_list().into_iter().map(Value::Text).collect()
+        self.atom(&expr.src, scope)
+            .as_list()
+            .into_iter()
+            .map(Value::Text)
+            .collect()
     }
 
     fn run(&mut self, req: &RunRequest) -> Outcome {
         self.runs.push(req.clone());
-        self.run_results.get(&req.cmdline).cloned().unwrap_or_default()
+        self.run_results
+            .get(&req.cmdline)
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn spawn(&mut self, req: &RunRequest) -> Option<JobId> {
@@ -422,10 +500,18 @@ impl Host for TestHost {
     }
 
     fn complete_path(&mut self, prefix: &str) -> Vec<String> {
-        self.paths.iter().filter(|p| p.starts_with(prefix)).cloned().collect()
+        self.paths
+            .iter()
+            .filter(|p| p.starts_with(prefix))
+            .cloned()
+            .collect()
     }
 
-    fn check_script(&mut self, shell: &str, script: Option<&str>) -> Result<(), (Option<usize>, String)> {
+    fn check_script(
+        &mut self,
+        shell: &str,
+        script: Option<&str>,
+    ) -> Result<(), (Option<usize>, String)> {
         if self.reject.iter().any(|r| r == shell) {
             return Err((None, format!("interpreter `{shell}` not found")));
         }
@@ -481,8 +567,20 @@ mod tests {
     #[test]
     fn outcome_ok() {
         assert!(Outcome::default().ok());
-        assert!(!Outcome { status: 1, ..Default::default() }.ok());
-        assert!(!Outcome { timed_out: true, ..Default::default() }.ok());
+        assert!(
+            !Outcome {
+                status: 1,
+                ..Default::default()
+            }
+            .ok()
+        );
+        assert!(
+            !Outcome {
+                timed_out: true,
+                ..Default::default()
+            }
+            .ok()
+        );
     }
 
     #[test]

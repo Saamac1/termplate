@@ -57,7 +57,11 @@ impl fmt::Display for Value {
 }
 
 pub fn format_number(n: f64) -> String {
-    if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", n as i64) } else { format!("{n}") }
+    if n.fract() == 0.0 && n.abs() < 1e15 {
+        format!("{}", n as i64)
+    } else {
+        format!("{n}")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -76,11 +80,20 @@ impl VarType {
         match self {
             VarType::Text => Ok(Value::Text(s.to_string())),
             VarType::Number { range } => {
-                let n: f64 = s.trim().parse().map_err(|_| format!("`{s}` is not a number"))?;
+                let n: f64 = s
+                    .trim()
+                    .parse()
+                    .map_err(|_| format!("`{s}` is not a number"))?;
                 if let Some((lo, hi)) = range
-                    && (n < *lo || n > *hi) {
-                        return Err(format!("{} is outside {}..{}", format_number(n), format_number(*lo), format_number(*hi)));
-                    }
+                    && (n < *lo || n > *hi)
+                {
+                    return Err(format!(
+                        "{} is outside {}..{}",
+                        format_number(n),
+                        format_number(*lo),
+                        format_number(*hi)
+                    ));
+                }
                 Ok(Value::Number(n))
             }
             VarType::Bool => match s {
@@ -88,7 +101,11 @@ impl VarType {
                 "false" | "off" | "no" | "0" => Ok(Value::Bool(false)),
                 _ => Err(format!("`{s}` is not a bool")),
             },
-            VarType::List => Ok(Value::List(if s.is_empty() { vec![] } else { s.lines().map(str::to_string).collect() })),
+            VarType::List => Ok(Value::List(if s.is_empty() {
+                vec![]
+            } else {
+                s.lines().map(str::to_string).collect()
+            })),
             VarType::Choice(opts) => {
                 if opts.iter().any(|o| o == s) {
                     Ok(Value::Text(s.to_string()))
@@ -152,7 +169,9 @@ mod tests {
 
     #[test]
     fn parse_typed_values() {
-        let num = VarType::Number { range: Some((1.0, 9.0)) };
+        let num = VarType::Number {
+            range: Some((1.0, 9.0)),
+        };
         assert_eq!(num.parse_value("3"), Ok(Value::Number(3.0)));
         assert!(num.parse_value("10").unwrap_err().contains("outside 1..9"));
         assert!(num.parse_value("x").is_err());
@@ -162,13 +181,25 @@ mod tests {
         assert_eq!(ch.parse_value("safe"), Ok(Value::Text("safe".into())));
         assert!(ch.parse_value("slow").is_err());
         assert_eq!(VarType::List.parse_value(""), Ok(Value::List(vec![])));
-        assert_eq!(VarType::List.parse_value("a\nb"), Ok(Value::List(vec!["a".into(), "b".into()])));
+        assert_eq!(
+            VarType::List.parse_value("a\nb"),
+            Ok(Value::List(vec!["a".into(), "b".into()]))
+        );
     }
 
     #[test]
     fn zero_values() {
-        assert_eq!(VarType::Number { range: Some((1.0, 9.0)) }.zero(), Value::Number(1.0));
-        assert_eq!(VarType::Choice(vec!["a".into()]).zero(), Value::Text("a".into()));
+        assert_eq!(
+            VarType::Number {
+                range: Some((1.0, 9.0))
+            }
+            .zero(),
+            Value::Number(1.0)
+        );
+        assert_eq!(
+            VarType::Choice(vec!["a".into()]).zero(),
+            Value::Text("a".into())
+        );
     }
 
     #[test]

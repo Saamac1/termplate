@@ -23,7 +23,12 @@ fn render(dir: &Path, args: &[&str], steps: &str) -> (i32, String, String) {
 }
 
 /// [`render`] with extra environment variables.
-fn render_env(dir: &Path, args: &[&str], steps: &str, env: &[(&str, &Path)]) -> (i32, String, String) {
+fn render_env(
+    dir: &Path,
+    args: &[&str],
+    steps: &str,
+    env: &[(&str, &Path)],
+) -> (i32, String, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_termplate"))
         .args(["render", "--size", "70x20", "--steps", "-"])
         .args(args)
@@ -36,9 +41,18 @@ fn render_env(dir: &Path, args: &[&str], steps: &str, env: &[(&str, &Path)]) -> 
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(steps.as_bytes()).unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(steps.as_bytes())
+        .unwrap();
     let out = child.wait_with_output().unwrap();
-    (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into(), String::from_utf8_lossy(&out.stderr).into())
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into(),
+        String::from_utf8_lossy(&out.stderr).into(),
+    )
 }
 
 fn write(dir: &Path, name: &str, src: &str) -> String {
@@ -56,17 +70,29 @@ fn snapshot_without_steps() {
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines[0], "--- screen 40x10");
     assert_eq!(lines.len(), 11, "every row: {stdout}");
-    assert!(stdout.contains("Back up") && stdout.contains("Restore"), "{stdout}");
+    assert!(
+        stdout.contains("Back up") && stdout.contains("Restore"),
+        "{stdout}"
+    );
 }
 
 #[test]
 fn menu_choice_and_back() {
     let d = example().parent().unwrap().to_path_buf();
-    let (code, out, err) = render(&d, &["menu", "app.termplate", "MAIN_MENU"], "key j\nexpect Restore\nkey enter\nwait\n");
+    let (code, out, err) = render(
+        &d,
+        &["menu", "app.termplate", "MAIN_MENU"],
+        "key j\nexpect Restore\nkey enter\nwait\n",
+    );
     assert_eq!((code, out.as_str()), (0, "--- exit 0\nRESTORE\n"), "{err}");
     let (code, out, _) = render(&d, &["menu", "app.termplate", "MAIN_MENU"], "key esc\n");
     assert_eq!((code, out.as_str()), (1, "--- exit 1\n"), "esc is back");
@@ -75,19 +101,34 @@ fn menu_choice_and_back() {
 #[test]
 fn failed_expectation_exits_4_with_the_screen() {
     let d = example().parent().unwrap().to_path_buf();
-    let (code, out, err) = render(&d, &["menu", "app.termplate", "MAIN_MENU"], "expect Restore\nreject Restore\n");
+    let (code, out, err) = render(
+        &d,
+        &["menu", "app.termplate", "MAIN_MENU"],
+        "expect Restore\nreject Restore\n",
+    );
     assert_eq!(code, 4);
     assert!(out.is_empty());
-    assert!(err.contains("step 2: `Restore` is on the screen:") && err.contains("Back up"), "{err}");
+    assert!(
+        err.contains("step 2: `Restore` is on the screen:") && err.contains("Back up"),
+        "{err}"
+    );
 }
 
 #[test]
 fn step_errors() {
     let d = example().parent().unwrap().to_path_buf();
-    let (code, _, err) = render(&d, &["menu", "app.termplate", "MAIN_MENU"], "key j\npress x\n");
+    let (code, _, err) = render(
+        &d,
+        &["menu", "app.termplate", "MAIN_MENU"],
+        "key j\npress x\n",
+    );
     assert_eq!(code, 3);
     assert!(err.contains("line 2: unknown step"), "{err}");
-    let (code, _, err) = render(&d, &["menu", "app.termplate", "MAIN_MENU"], "key esc\nscreen\n");
+    let (code, _, err) = render(
+        &d,
+        &["menu", "app.termplate", "MAIN_MENU"],
+        "key esc\nscreen\n",
+    );
     assert_eq!(code, 3);
     assert!(err.contains("step 2: the program already ended"), "{err}");
 }
@@ -95,9 +136,16 @@ fn step_errors() {
 #[test]
 fn serve_events_and_messages() {
     let d = example().parent().unwrap().to_path_buf();
-    let (code, out, err) = render(&d, &["serve", "app.termplate", "MAIN_MENU"], "send set TARGET /var\nsend bogus\nkey enter\nkey esc\n");
+    let (code, out, err) = render(
+        &d,
+        &["serve", "app.termplate", "MAIN_MENU"],
+        "send set TARGET /var\nsend bogus\nkey enter\nkey esc\n",
+    );
     assert_eq!(code, 0, "{err}");
-    assert_eq!(out, "--- event error protocol unknown message `bogus`\n--- event select MAIN_MENU BACKUP\n--- event closed MAIN_MENU\n--- exit 0\n");
+    assert_eq!(
+        out,
+        "--- event error protocol unknown message `bogus`\n--- event select MAIN_MENU BACKUP\n--- event closed MAIN_MENU\n--- exit 0\n"
+    );
 }
 
 const SLOW_APP: &str = "app SLOW
@@ -133,17 +181,29 @@ fn background_command_streams_and_esc_cancels_it() {
     );
     assert_eq!(code, 0, "{err}");
     assert_eq!(out, "--- exit 0\n");
-    assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() < Duration::from_secs(4),
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 #[test]
 fn ending_stops_running_commands() {
     let d = tmpdir("stop");
-    let app = write(&d, "slow.termplate", &SLOW_APP.replace("sleep 5", "sleep 7"));
+    let app = write(
+        &d,
+        "slow.termplate",
+        &SLOW_APP.replace("sleep 5", "sleep 7"),
+    );
     let (code, _, err) = render(&d, &["run", &app], "key enter\nsleep 200ms\n");
     assert_eq!(code, 0, "{err}");
     std::thread::sleep(Duration::from_millis(200));
-    let left = Command::new("pgrep").args(["-f", "echo started; sleep 7"]).output().unwrap().stdout;
+    let left = Command::new("pgrep")
+        .args(["-f", "echo started; sleep 7"])
+        .output()
+        .unwrap()
+        .stdout;
     assert!(left.is_empty(), "{}", String::from_utf8_lossy(&left));
 }
 
@@ -175,7 +235,11 @@ menu OTHER
 fn slow_panel_values_do_not_hold_up_keys() {
     let d = tmpdir("panel");
     let app = write(&d, "panel.termplate", SLOW_PANEL_APP);
-    let (code, _, err) = render(&d, &["run", &app], "reject ticked\nkey enter\nexpect Back\nreject ticked\nwait\nexpect ticked\nkey ctrl+q\n");
+    let (code, _, err) = render(
+        &d,
+        &["run", &app],
+        "reject ticked\nkey enter\nexpect Back\nreject ticked\nwait\nexpect ticked\nkey ctrl+q\n",
+    );
     assert_eq!(code, 0, "{err}");
 }
 
@@ -187,9 +251,16 @@ fn form_widget_prints_values() {
         "form.termplate",
         "vars\n- HOST text \"localhost\"\n- PORT number 22 range 1..65535\n\npanel LOGIN\nhhhh [host__________]\npppp [port_]\n\nlegend:\n- h text LOGIN.HOST \"Host\"\n- p text LOGIN.PORT \"Port\"\n- host input HOST\n- port input PORT\n",
     );
-    let steps = format!("{}type example.org\nkey tab backspace backspace\ntype 2222\nkey enter\n", "key backspace\n".repeat(9));
+    let steps = format!(
+        "{}type example.org\nkey tab backspace backspace\ntype 2222\nkey enter\n",
+        "key backspace\n".repeat(9)
+    );
     let (code, out, err) = render(&d, &["panel", &ui, "LOGIN"], &steps);
-    assert_eq!((code, out.as_str()), (0, "--- exit 0\nexample.org\n2222\n"), "{err}");
+    assert_eq!(
+        (code, out.as_str()),
+        (0, "--- exit 0\nexample.org\n2222\n"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -200,7 +271,11 @@ fn embedded_script_output_in_the_log() {
         "s.termplate",
         "app S\n- termplate 0.1\n\nvars\n- NAME text \"world\"\n\nlayout MAIN\nmmll\n\nlegend:\n- m MAIN_MENU\n- l LOG\n\nmenu MAIN_MENU\n- GREET \"Greet\"\n- QUIT \"Quit\"\n\ncommand GREET\n- env NAME=$NAME\n- output LOG\nrun:\n```bash\n# a comment > not a Termplate comment\necho \"hello, ${NAME}!\"\n```\n\nlog LOG history 50\n",
     );
-    let (code, out, err) = render(&d, &["run", &app], "key enter\nwait\nexpect hello, world!\nkey ctrl+q\n");
+    let (code, out, err) = render(
+        &d,
+        &["run", &app],
+        "key enter\nwait\nexpect hello, world!\nkey ctrl+q\n",
+    );
     assert_eq!((code, out.as_str()), (0, "--- exit 0\n"), "{err}");
 }
 
@@ -302,10 +377,21 @@ key ctrl+q
     let (code, out, err) = render_env(&d, &["run", "app.termplate"], steps, &[("TMPDIR", &tmp)]);
     assert_eq!((code, out.as_str()), (0, "--- exit 0\n"), "{err}");
     let conf = std::fs::read_to_string(tmp.join("termplate-wizard-demo/wizard.conf")).unwrap();
-    for line in ["name = Ada", "email = ada@example.com", "edition = pro", "theme = ember", "workers = 3", "verbose = true", "parts = core examples"] {
+    for line in [
+        "name = Ada",
+        "email = ada@example.com",
+        "edition = pro",
+        "theme = ember",
+        "workers = 3",
+        "verbose = true",
+        "parts = core examples",
+    ] {
         assert!(conf.contains(line), "{line}: {conf}");
     }
-    assert!(!conf.contains("secret") && !conf.contains("account = none"), "the password came on stdin and was hashed: {conf}");
+    assert!(
+        !conf.contains("secret") && !conf.contains("account = none"),
+        "the password came on stdin and was hashed: {conf}"
+    );
 }
 
 #[test]

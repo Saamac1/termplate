@@ -5,7 +5,7 @@
 //! `{"cmd":"busy","value":true}`, `{"cmd":"quit"}`.
 //! Termplate → host: `{"event":"select","name":"M","value":"ITEM"}`.
 
-use serde_json::{json, Value as J};
+use serde_json::{Value as J, json};
 use termplate_core::protocol::{Event, HostMsg};
 
 pub fn encode_event(e: &Event) -> String {
@@ -27,7 +27,15 @@ pub fn parse_host_json(line: &str) -> Result<HostMsg, String> {
             value: match v.get("value") {
                 Some(J::String(s)) => s.clone(),
                 Some(J::Null) | None => String::new(),
-                Some(J::Array(items)) => items.iter().map(|i| i.as_str().map(str::to_string).unwrap_or_else(|| i.to_string())).collect::<Vec<_>>().join("\n"),
+                Some(J::Array(items)) => items
+                    .iter()
+                    .map(|i| {
+                        i.as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| i.to_string())
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
                 Some(other) => other.to_string(),
             },
         },
@@ -39,7 +47,11 @@ pub fn parse_host_json(line: &str) -> Result<HostMsg, String> {
             _ => return Err("`log` needs \"value\"".into()),
         }),
         "refresh" => HostMsg::Refresh,
-        "busy" => HostMsg::Busy(v.get("value").and_then(J::as_bool).ok_or("`busy` needs a boolean \"value\"")?),
+        "busy" => HostMsg::Busy(
+            v.get("value")
+                .and_then(J::as_bool)
+                .ok_or("`busy` needs a boolean \"value\"")?,
+        ),
         "quit" => HostMsg::Quit,
         other => return Err(format!("unknown cmd `{other}`")),
     })
@@ -55,19 +67,55 @@ mod tests {
             encode_event(&Event::new("select", "MAIN_MENU", Some("BACKUP"))),
             r#"{"event":"select","name":"MAIN_MENU","value":"BACKUP"}"#
         );
-        assert_eq!(encode_event(&Event::new("closed", "M", None)), r#"{"event":"closed","name":"M"}"#);
-        assert_eq!(encode_event(&Event::new("input", "D", Some("a\n\"b\""))), r#"{"event":"input","name":"D","value":"a\n\"b\""}"#);
+        assert_eq!(
+            encode_event(&Event::new("closed", "M", None)),
+            r#"{"event":"closed","name":"M"}"#
+        );
+        assert_eq!(
+            encode_event(&Event::new("input", "D", Some("a\n\"b\""))),
+            r#"{"event":"input","name":"D","value":"a\n\"b\""}"#
+        );
     }
 
     #[test]
     fn host_messages_parse() {
-        assert_eq!(parse_host_json(r#"{"cmd":"set","name":"A","value":"x"}"#), Ok(HostMsg::Set { name: "A".into(), value: "x".into() }));
-        assert_eq!(parse_host_json(r#"{"cmd":"set","name":"N","value":5}"#), Ok(HostMsg::Set { name: "N".into(), value: "5".into() }));
-        assert_eq!(parse_host_json(r#"{"cmd":"set","name":"L","value":["a","b"]}"#), Ok(HostMsg::Set { name: "L".into(), value: "a\nb".into() }));
-        assert_eq!(parse_host_json(r#"{"cmd":"open","name":"M"}"#), Ok(HostMsg::Open("M".into())));
-        assert_eq!(parse_host_json(r#"{"cmd":"close"}"#), Ok(HostMsg::Close(None)));
-        assert_eq!(parse_host_json(r#"{"cmd":"log","name":"LOG","value":"hi"}"#), Ok(HostMsg::Log("LOG hi".into())));
-        assert_eq!(parse_host_json(r#"{"cmd":"busy","value":true}"#), Ok(HostMsg::Busy(true)));
+        assert_eq!(
+            parse_host_json(r#"{"cmd":"set","name":"A","value":"x"}"#),
+            Ok(HostMsg::Set {
+                name: "A".into(),
+                value: "x".into()
+            })
+        );
+        assert_eq!(
+            parse_host_json(r#"{"cmd":"set","name":"N","value":5}"#),
+            Ok(HostMsg::Set {
+                name: "N".into(),
+                value: "5".into()
+            })
+        );
+        assert_eq!(
+            parse_host_json(r#"{"cmd":"set","name":"L","value":["a","b"]}"#),
+            Ok(HostMsg::Set {
+                name: "L".into(),
+                value: "a\nb".into()
+            })
+        );
+        assert_eq!(
+            parse_host_json(r#"{"cmd":"open","name":"M"}"#),
+            Ok(HostMsg::Open("M".into()))
+        );
+        assert_eq!(
+            parse_host_json(r#"{"cmd":"close"}"#),
+            Ok(HostMsg::Close(None))
+        );
+        assert_eq!(
+            parse_host_json(r#"{"cmd":"log","name":"LOG","value":"hi"}"#),
+            Ok(HostMsg::Log("LOG hi".into()))
+        );
+        assert_eq!(
+            parse_host_json(r#"{"cmd":"busy","value":true}"#),
+            Ok(HostMsg::Busy(true))
+        );
         assert_eq!(parse_host_json(r#"{"cmd":"quit"}"#), Ok(HostMsg::Quit));
     }
 

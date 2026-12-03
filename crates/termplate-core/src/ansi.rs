@@ -115,7 +115,10 @@ pub fn parse(s: &str) -> (String, Option<Vec<Style>>) {
                     body.push(c);
                 }
                 if fin == Some('m') {
-                    let params: Vec<u16> = body.split([';', ':']).map(|p| p.parse().unwrap_or(0)).collect();
+                    let params: Vec<u16> = body
+                        .split([';', ':'])
+                        .map(|p| p.parse().unwrap_or(0))
+                        .collect();
                     let params = if body.is_empty() { vec![] } else { params };
                     apply(&mut style, &params);
                 }
@@ -165,13 +168,20 @@ mod tests {
     use crate::style::Attrs;
 
     fn fg(c: Color) -> Style {
-        Style { fg: Some(c), ..Default::default() }
+        Style {
+            fg: Some(c),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn plain_text_has_no_styles() {
         assert_eq!(parse("hello"), ("hello".into(), None));
-        assert_eq!(parse("a\x1b[2Kb\x1b]0;title\x07c"), ("abc".into(), None), "non-SGR sequences are dropped");
+        assert_eq!(
+            parse("a\x1b[2Kb\x1b]0;title\x07c"),
+            ("abc".into(), None),
+            "non-SGR sequences are dropped"
+        );
     }
 
     #[test]
@@ -181,7 +191,17 @@ mod tests {
         let s = s.unwrap();
         assert_eq!(s[0], fg(Color::DarkRed));
         assert_eq!(s[1], Style::default());
-        assert_eq!(s[2], Style { fg: Some(Color::Green), attrs: Attrs { bold: true, ..Default::default() }, ..Default::default() });
+        assert_eq!(
+            s[2],
+            Style {
+                fg: Some(Color::Green),
+                attrs: Attrs {
+                    bold: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        );
         assert_eq!(s[4], Style::default(), "`ESC[m` resets");
     }
 
@@ -192,8 +212,18 @@ mod tests {
         assert_eq!(s[0].fg, Some(Color::Ansi(208)));
         assert_eq!(s[0].bg, Some(Color::Rgb(1, 2, 3)));
         assert!(s[0].attrs.underline);
-        assert_eq!(s[1], Style { bg: Some(Color::Rgb(1, 2, 3)), ..Default::default() });
-        assert_eq!(s[2].fg, Some(Color::DarkYellow), "palette 0-15 are the basic colors");
+        assert_eq!(
+            s[1],
+            Style {
+                bg: Some(Color::Rgb(1, 2, 3)),
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            s[2].fg,
+            Some(Color::DarkYellow),
+            "palette 0-15 are the basic colors"
+        );
     }
 
     #[test]

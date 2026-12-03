@@ -1,16 +1,16 @@
 //! The interactive event loop shared by all run modes (spec §14).
 
 use std::io::{self, BufRead, Write};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc;
-use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use termplate_core::engine::{Effect, Engine};
-use termplate_core::protocol::{encode_event, parse_host_line, Event};
 use termplate_core::Host;
-use termplate_term::{map_event, no_color_from_env, terminal_size, Screen, TtyGuard};
+use termplate_core::engine::{Effect, Engine};
+use termplate_core::protocol::{Event, encode_event, parse_host_line};
+use termplate_term::{Screen, TtyGuard, map_event, no_color_from_env, terminal_size};
 
 use crate::exec::TerminalHandover;
 use crate::json;
@@ -61,7 +61,11 @@ pub struct Finished {
     pub output: Option<String>,
 }
 
-pub fn run(engine: &mut Engine, host: &mut dyn Host, serve: Option<Protocol>) -> io::Result<Finished> {
+pub fn run(
+    engine: &mut Engine,
+    host: &mut dyn Host,
+    serve: Option<Protocol>,
+) -> io::Result<Finished> {
     install_signal_handlers();
     let mouse = engine.model.settings.mouse != Some(false);
     MOUSE.store(mouse, Ordering::SeqCst);
@@ -132,11 +136,19 @@ fn event_loop(
         }
         let sig = SIGNAL.load(Ordering::SeqCst);
         if sig != 0 {
-            return Ok(Finished { code: 128 + sig, output: None });
+            return Ok(Finished {
+                code: 128 + sig,
+                output: None,
+            });
         }
         for effect in engine.take_effects() {
             match effect {
-                Effect::Quit => return Ok(Finished { code: 0, output: None }),
+                Effect::Quit => {
+                    return Ok(Finished {
+                        code: 0,
+                        output: None,
+                    });
+                }
                 Effect::Exit { code, output } => return Ok(Finished { code, output }),
                 Effect::Event(e) if serve.is_some() => emit(&mut stdout, &e)?,
                 Effect::Event(_) => {}
@@ -156,14 +168,18 @@ fn event_loop(
             timeout = timeout.min(Duration::from_millis(30));
         }
         if crossterm::event::poll(timeout)?
-            && let Some(ev) = map_event(crossterm::event::read()?) {
-                engine.handle(host, ev);
-            }
+            && let Some(ev) = map_event(crossterm::event::read()?)
+        {
+            engine.handle(host, ev);
+        }
         if let Some(rx) = rx {
             while let Ok(msg) = rx.try_recv() {
                 let Some(line) = msg else {
                     // The script closed our stdin: it is done with us.
-                    return Ok(Finished { code: 0, output: None });
+                    return Ok(Finished {
+                        code: 0,
+                        output: None,
+                    });
                 };
                 if line.trim().is_empty() {
                     continue;

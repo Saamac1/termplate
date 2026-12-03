@@ -70,7 +70,12 @@ pub struct Cell {
 
 impl Default for Cell {
     fn default() -> Self {
-        Cell { ch: ' ', role: Role::Normal, area: 0, style: None }
+        Cell {
+            ch: ' ',
+            role: Role::Normal,
+            area: 0,
+            style: None,
+        }
     }
 }
 
@@ -88,7 +93,14 @@ pub struct Frame {
 
 impl Frame {
     pub fn new(width: usize, height: usize) -> Self {
-        Frame { width, height, cells: vec![Cell::default(); width * height], cursor: None, areas: vec![vec![]], current: 0 }
+        Frame {
+            width,
+            height,
+            cells: vec![Cell::default(); width * height],
+            cursor: None,
+            areas: vec![vec![]],
+            current: 0,
+        }
     }
 
     /// Cells drawn from now on belong to the area chain `chain`.
@@ -103,7 +115,10 @@ impl Frame {
     }
 
     pub fn area_of(&self, cell: &Cell) -> &[String] {
-        self.areas.get(cell.area as usize).map(Vec::as_slice).unwrap_or(&[])
+        self.areas
+            .get(cell.area as usize)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
     }
 
     pub fn get(&self, x: usize, y: usize) -> Option<&Cell> {
@@ -120,7 +135,12 @@ impl Frame {
             if x + 1 < self.width && self.cells[i + 1].ch == WIDE_CONT && ch != WIDE_CONT {
                 self.cells[i + 1].ch = ' ';
             }
-            self.cells[i] = Cell { ch, role, area: self.current, style: None };
+            self.cells[i] = Cell {
+                ch,
+                role,
+                area: self.current,
+                style: None,
+            };
         }
     }
 
@@ -157,16 +177,29 @@ impl Frame {
 
     /// Writes `s` aligned within a one-line area of width `w`.
     /// Like [`Frame::text`], with a style per character of `s` over `role`.
-    pub fn styled_text(&mut self, x: usize, y: usize, max: usize, s: &str, role: Role, styles: &[Style]) -> usize {
+    pub fn styled_text(
+        &mut self,
+        x: usize,
+        y: usize,
+        max: usize,
+        s: &str,
+        role: Role,
+        styles: &[Style],
+    ) -> usize {
         let mut n = 0;
-        for (ch, style) in s.chars().zip(styles.iter().chain(std::iter::repeat(&Style::default()))) {
+        for (ch, style) in s
+            .chars()
+            .zip(styles.iter().chain(std::iter::repeat(&Style::default())))
+        {
             let w = self.text(x + n, y, max - n, &ch.to_string(), role);
             if w == 0 && char_width(ch) > 0 {
                 break;
             }
             if *style != Style::default() {
                 for c in x + n..x + n + w {
-                    if let Some(cell) = (y < self.height && c < self.width).then(|| &mut self.cells[y * self.width + c]) {
+                    if let Some(cell) = (y < self.height && c < self.width)
+                        .then(|| &mut self.cells[y * self.width + c])
+                    {
                         cell.style = Some(*style);
                     }
                 }
@@ -183,7 +216,9 @@ impl Frame {
 
     /// Draws a box border on the edge of `r`.
     pub fn border(&mut self, r: Rect, border: Border, role: Role) {
-        let Some([h, v, tl, tr, bl, br]) = border.chars() else { return };
+        let Some([h, v, tl, tr, bl, br]) = border.chars() else {
+            return;
+        };
         if r.w < 2 || r.h < 2 {
             return;
         }
@@ -204,7 +239,10 @@ impl Frame {
 
     /// Row text (for tests and plain output).
     pub fn row(&self, y: usize) -> String {
-        (0..self.width).map(|x| self.cells[y * self.width + x].ch).filter(|c| *c != WIDE_CONT).collect()
+        (0..self.width)
+            .map(|x| self.cells[y * self.width + x].ch)
+            .filter(|c| *c != WIDE_CONT)
+            .collect()
     }
 
     pub fn rows(&self) -> Vec<String> {
@@ -214,7 +252,9 @@ impl Frame {
     /// Positions that differ from `prev` (all positions when sizes differ).
     pub fn diff(&self, prev: &Frame) -> Vec<(usize, usize)> {
         if prev.width != self.width || prev.height != self.height {
-            return (0..self.height).flat_map(|y| (0..self.width).map(move |x| (x, y))).collect();
+            return (0..self.height)
+                .flat_map(|y| (0..self.width).map(move |x| (x, y)))
+                .collect();
         }
         self.cells
             .iter()
@@ -337,7 +377,11 @@ mod tests {
         assert_eq!(wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
         assert_eq!(wrap("ab abcdefgh", 4), ["ab", "abcd", "efgh"]);
         assert_eq!(wrap("", 4), [""]);
-        assert_eq!(wrap(" 5 3 .  │ 7  \nx", 12), [" 5 3 .  │ 7", "x"], "lines that fit keep their spacing");
+        assert_eq!(
+            wrap(" 5 3 .  │ 7  \nx", 12),
+            [" 5 3 .  │ 7", "x"],
+            "lines that fit keep their spacing"
+        );
         assert!(wrap("x", 0).is_empty());
     }
 
@@ -352,9 +396,17 @@ mod tests {
         assert_eq!(f.text(0, 0, 6, "a日b", Role::Normal), 4);
         assert_eq!(f.row(0), "a日b  ");
         assert_eq!(f.get(2, 0).unwrap().ch, WIDE_CONT);
-        assert_eq!(f.text(0, 0, 2, "a日", Role::Normal), 1, "a wide char that does not fit is left out");
+        assert_eq!(
+            f.text(0, 0, 2, "a日", Role::Normal),
+            1,
+            "a wide char that does not fit is left out"
+        );
         f.put(1, 0, 'x', Role::Normal);
-        assert_eq!(f.row(0), "ax b  ", "overwriting a wide char blanks its other half");
+        assert_eq!(
+            f.row(0),
+            "ax b  ",
+            "overwriting a wide char blanks its other half"
+        );
     }
 
     #[test]

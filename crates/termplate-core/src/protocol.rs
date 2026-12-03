@@ -6,7 +6,10 @@
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostMsg {
-    Set { name: String, value: String },
+    Set {
+        name: String,
+        value: String,
+    },
     Open(String),
     Close(Option<String>),
     /// `log [AREA] TEXT`; the engine decides whether the first word is an
@@ -27,7 +30,11 @@ pub struct Event {
 
 impl Event {
     pub fn new(kind: &str, name: &str, value: Option<&str>) -> Self {
-        Event { kind: kind.into(), name: name.into(), value: value.map(str::to_string) }
+        Event {
+            kind: kind.into(),
+            name: name.into(),
+            value: value.map(str::to_string),
+        }
     }
 }
 
@@ -90,13 +97,20 @@ pub fn parse_host_line(line: &str) -> Result<HostMsg, String> {
             if name.is_empty() {
                 return Err("set needs a name".into());
             }
-            HostMsg::Set { name: name.into(), value: unescape(value) }
+            HostMsg::Set {
+                name: name.into(),
+                value: unescape(value),
+            }
         }
         "open" => match rest.trim() {
             "" => return Err("open needs a name".into()),
             n => HostMsg::Open(n.into()),
         },
-        "close" => HostMsg::Close(Some(rest.trim()).filter(|s| !s.is_empty()).map(str::to_string)),
+        "close" => HostMsg::Close(
+            Some(rest.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        ),
         "log" => HostMsg::Log(unescape(rest)),
         "refresh" => HostMsg::Refresh,
         "busy" => match rest.trim() {
@@ -125,23 +139,56 @@ mod tests {
 
     #[test]
     fn encode_events() {
-        assert_eq!(encode_event(&Event::new("select", "MAIN_MENU", Some("BACKUP"))), "select MAIN_MENU BACKUP");
-        assert_eq!(encode_event(&Event::new("closed", "MAIN_MENU", None)), "closed MAIN_MENU");
-        assert_eq!(encode_event(&Event::new("input", "DIR", Some("a\nb"))), "input DIR a\\nb");
+        assert_eq!(
+            encode_event(&Event::new("select", "MAIN_MENU", Some("BACKUP"))),
+            "select MAIN_MENU BACKUP"
+        );
+        assert_eq!(
+            encode_event(&Event::new("closed", "MAIN_MENU", None)),
+            "closed MAIN_MENU"
+        );
+        assert_eq!(
+            encode_event(&Event::new("input", "DIR", Some("a\nb"))),
+            "input DIR a\\nb"
+        );
     }
 
     #[test]
     fn parse_host_messages() {
         assert_eq!(
             parse_host_line("set STATUS_TEXT Valmistellaan nyt\n"),
-            Ok(HostMsg::Set { name: "STATUS_TEXT".into(), value: "Valmistellaan nyt".into() })
+            Ok(HostMsg::Set {
+                name: "STATUS_TEXT".into(),
+                value: "Valmistellaan nyt".into()
+            })
         );
-        assert_eq!(parse_host_line("set A"), Ok(HostMsg::Set { name: "A".into(), value: "".into() }));
-        assert_eq!(parse_host_line("set A x\\ny"), Ok(HostMsg::Set { name: "A".into(), value: "x\ny".into() }));
-        assert_eq!(parse_host_line("open MENU"), Ok(HostMsg::Open("MENU".into())));
+        assert_eq!(
+            parse_host_line("set A"),
+            Ok(HostMsg::Set {
+                name: "A".into(),
+                value: "".into()
+            })
+        );
+        assert_eq!(
+            parse_host_line("set A x\\ny"),
+            Ok(HostMsg::Set {
+                name: "A".into(),
+                value: "x\ny".into()
+            })
+        );
+        assert_eq!(
+            parse_host_line("open MENU"),
+            Ok(HostMsg::Open("MENU".into()))
+        );
         assert_eq!(parse_host_line("close"), Ok(HostMsg::Close(None)));
-        assert_eq!(parse_host_line("close M"), Ok(HostMsg::Close(Some("M".into()))));
-        assert_eq!(parse_host_line("log LOG done"), Ok(HostMsg::Log("LOG done".into())));
+        assert_eq!(
+            parse_host_line("close M"),
+            Ok(HostMsg::Close(Some("M".into())))
+        );
+        assert_eq!(
+            parse_host_line("log LOG done"),
+            Ok(HostMsg::Log("LOG done".into()))
+        );
         assert_eq!(parse_host_line("refresh"), Ok(HostMsg::Refresh));
         assert_eq!(parse_host_line("busy on"), Ok(HostMsg::Busy(true)));
         assert_eq!(parse_host_line("quit"), Ok(HostMsg::Quit));

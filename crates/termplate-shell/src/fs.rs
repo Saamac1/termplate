@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use termplate_core::loader::{glob_match, has_wildcard, SourceFs};
+use termplate_core::loader::{SourceFs, glob_match, has_wildcard};
 
 pub struct DiskFs;
 
@@ -14,7 +14,11 @@ impl SourceFs for DiskFs {
 
     fn glob(&self, pattern: &str) -> Result<Vec<String>, String> {
         if !has_wildcard(pattern) {
-            return Ok(if Path::new(pattern).is_file() { vec![pattern.to_string()] } else { vec![] });
+            return Ok(if Path::new(pattern).is_file() {
+                vec![pattern.to_string()]
+            } else {
+                vec![]
+            });
         }
         let absolute = pattern.starts_with('/');
         let mut current: Vec<String> = vec![if absolute { "/".into() } else { String::new() }];
@@ -23,24 +27,46 @@ impl SourceFs for DiskFs {
             let last = i + 1 == parts.len();
             let mut next = Vec::new();
             for base in &current {
-                let join = |name: &str| if base.is_empty() { name.to_string() } else if base.ends_with('/') { format!("{base}{name}") } else { format!("{base}/{name}") };
+                let join = |name: &str| {
+                    if base.is_empty() {
+                        name.to_string()
+                    } else if base.ends_with('/') {
+                        format!("{base}{name}")
+                    } else {
+                        format!("{base}/{name}")
+                    }
+                };
                 if !has_wildcard(part) {
                     let p = join(part);
-                    let exists = if last { Path::new(&p).is_file() } else { Path::new(&p).is_dir() };
+                    let exists = if last {
+                        Path::new(&p).is_file()
+                    } else {
+                        Path::new(&p).is_dir()
+                    };
                     if exists {
                         next.push(p);
                     }
                     continue;
                 }
-                let dir = if base.is_empty() { ".".to_string() } else { base.clone() };
-                let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+                let dir = if base.is_empty() {
+                    ".".to_string()
+                } else {
+                    base.clone()
+                };
+                let Ok(entries) = std::fs::read_dir(&dir) else {
+                    continue;
+                };
                 for entry in entries.flatten() {
                     let name = entry.file_name().to_string_lossy().into_owned();
                     if name.starts_with('.') || !glob_match(part, &name) {
                         continue;
                     }
                     let p = join(&name);
-                    let ok = if last { Path::new(&p).is_file() } else { Path::new(&p).is_dir() };
+                    let ok = if last {
+                        Path::new(&p).is_file()
+                    } else {
+                        Path::new(&p).is_dir()
+                    };
                     if ok {
                         next.push(p);
                     }
@@ -56,12 +82,19 @@ impl SourceFs for DiskFs {
 /// The executable `name` (a path, or a name looked up in `path`).
 pub fn find_program(name: &str, path: Option<&str>) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
-    let executable = |p: &Path| p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    let executable = |p: &Path| {
+        p.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
     if name.contains('/') {
         let p = PathBuf::from(name);
         return executable(&p).then_some(p);
     }
-    path?.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join(name)).find(|p| executable(p))
+    path?
+        .split(':')
+        .filter(|d| !d.is_empty())
+        .map(|d| Path::new(d).join(name))
+        .find(|p| executable(p))
 }
 
 /// `s` as one word for `sh`: in single quotes.
@@ -85,7 +118,11 @@ pub fn override_files(dir: &Path) -> Vec<String> {
         .map(|rd| {
             rd.flatten()
                 .map(|e| e.path())
-                .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "termplate" || e == "rlml"))
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .is_some_and(|e| e == "termplate" || e == "rlml")
+                })
                 .map(|p| p.to_string_lossy().into_owned())
                 .collect()
         })
@@ -113,10 +150,13 @@ pub fn complete_path(prefix: &str, workdir: Option<&str>, home: Option<&str>) ->
         _ => PathBuf::from(if dir_part.is_empty() { "." } else { dir_part }),
     };
     if dir.is_relative()
-        && let Some(w) = workdir {
-            dir = Path::new(w).join(dir);
-        }
-    let Ok(entries) = std::fs::read_dir(&dir) else { return vec![] };
+        && let Some(w) = workdir
+    {
+        dir = Path::new(w).join(dir);
+    }
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return vec![];
+    };
     let mut out: Vec<String> = entries
         .flatten()
         .filter_map(|e| {
@@ -147,15 +187,30 @@ mod tests {
     fn glob_on_disk() {
         let d = tmpdir("glob");
         std::fs::create_dir_all(d.join("ui/sub")).unwrap();
-        for f in ["ui/b.termplate", "ui/a.termplate", "ui/.hidden.termplate", "ui/sub/c.termplate", "ui/notes.txt"] {
+        for f in [
+            "ui/b.termplate",
+            "ui/a.termplate",
+            "ui/.hidden.termplate",
+            "ui/sub/c.termplate",
+            "ui/notes.txt",
+        ] {
             std::fs::write(d.join(f), "").unwrap();
         }
         let base = d.to_string_lossy();
         let found = DiskFs.glob(&format!("{base}/ui/*.termplate")).unwrap();
-        let names: Vec<&str> = found.iter().map(|p| p.rsplit('/').next().unwrap()).collect();
+        let names: Vec<&str> = found
+            .iter()
+            .map(|p| p.rsplit('/').next().unwrap())
+            .collect();
         assert_eq!(names, ["a.termplate", "b.termplate"]);
         assert_eq!(DiskFs.glob(&format!("{base}/*/sub/*")).unwrap().len(), 1);
-        assert_eq!(DiskFs.glob(&format!("{base}/ui/a.termplate")).unwrap().len(), 1);
+        assert_eq!(
+            DiskFs
+                .glob(&format!("{base}/ui/a.termplate"))
+                .unwrap()
+                .len(),
+            1
+        );
         assert!(DiskFs.glob(&format!("{base}/nope/*")).unwrap().is_empty());
         assert!(DiskFs.read(&format!("{base}/missing")).is_err());
         std::fs::remove_dir_all(d).unwrap();
@@ -163,9 +218,19 @@ mod tests {
 
     #[test]
     fn config_dir_resolution() {
-        assert_eq!(config_dir("APP", Some("/xdg"), Some("/home/u")), Some(PathBuf::from("/xdg/termplate/APP")));
-        assert_eq!(config_dir("APP", None, Some("/home/u")), Some(PathBuf::from("/home/u/.config/termplate/APP")));
-        assert_eq!(config_dir("APP", Some("relative"), Some("/h")), Some(PathBuf::from("/h/.config/termplate/APP")), "XDG must be absolute");
+        assert_eq!(
+            config_dir("APP", Some("/xdg"), Some("/home/u")),
+            Some(PathBuf::from("/xdg/termplate/APP"))
+        );
+        assert_eq!(
+            config_dir("APP", None, Some("/home/u")),
+            Some(PathBuf::from("/home/u/.config/termplate/APP"))
+        );
+        assert_eq!(
+            config_dir("APP", Some("relative"), Some("/h")),
+            Some(PathBuf::from("/h/.config/termplate/APP")),
+            "XDG must be absolute"
+        );
         assert_eq!(config_dir("APP", None, None), None);
     }
 
@@ -178,8 +243,14 @@ mod tests {
         std::fs::write(d.join("overrides/readme.md"), "").unwrap();
         std::fs::write(d.join("settings.termplate"), "").unwrap();
         let files = override_files(&d);
-        let names: Vec<&str> = files.iter().map(|p| p.rsplit('/').next().unwrap()).collect();
-        assert_eq!(names, ["a.termplate", "keys.termplate", "settings.termplate"]);
+        let names: Vec<&str> = files
+            .iter()
+            .map(|p| p.rsplit('/').next().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            ["a.termplate", "keys.termplate", "settings.termplate"]
+        );
         assert!(override_files(&d.join("missing")).is_empty());
         std::fs::remove_dir_all(d).unwrap();
     }
@@ -192,7 +263,10 @@ mod tests {
         std::fs::write(d.join("memo.txt"), "").unwrap();
         std::fs::write(d.join(".mrc"), "").unwrap();
         let w = d.to_str().unwrap();
-        assert_eq!(complete_path("m", Some(w), None), ["memo.txt", "movies/", "music/"]);
+        assert_eq!(
+            complete_path("m", Some(w), None),
+            ["memo.txt", "movies/", "music/"]
+        );
         assert_eq!(complete_path("mu", Some(w), None), ["music/"]);
         assert_eq!(complete_path(".m", Some(w), None), [".mrc"]);
         assert_eq!(complete_path("~/mo", None, Some(w)), ["~/movies/"]);
